@@ -15,11 +15,11 @@ Fit and compare equations when measurement uncertainty affects both the predicto
 and the response. Estimate intrinsic scatter, impose limits on true physical
 quantities, and track each candidate from its original expression to a fitted model.
 
-**[Start here · Your first fit with AstraFit](examples/getting_started.ipynb)**
+**[Start here · Nonlinear regression with two predictors](examples/getting_started.ipynb)**
 
-Make a small table of noisy points, fit a curve in one line and predict
-`y` at `x = 2`. The notebook includes the results and plots, so you can
-follow along on GitHub or run it yourself.
+Fit synthetic data with asymmetric errors on both predictors and the response.
+See how a physical bound keeps the estimated fraction between 0 and 1, even
+when a noisy measurement falls outside that range.
 
 AstraFit 0.1.0 is a research release for one continuous response and multiple
 predictors. The CPU implementation uses PyTorch in double precision, SciPy,
