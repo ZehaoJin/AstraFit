@@ -1,14 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/astrafit-dark.svg">
-    <img src="docs/assets/astrafit.svg" width="154" alt="AstraFit logo with a fitted curve crossing the A and four points with x and y error bars">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/astrafit-header-dark.svg">
+    <img src="docs/assets/astrafit-header.svg" width="520" alt="AstraFit — A Statistical Toolkit for Regression Analysis">
   </picture>
-</p>
-
-<h1 align="center">AstraFit</h1>
-
-<p align="center">
-  <strong>A</strong> <strong>S</strong>tatistical <strong>T</strong>oolkit for <strong>R</strong>egression <strong>A</strong>nalysis
 </p>
 
 Fit and compare equations when measurement uncertainty affects both the predictors
