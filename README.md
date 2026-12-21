@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/astrafit-dark.svg">
-    <img src="docs/assets/astrafit.svg" width="154" alt="A rising curve crosses the A in AstraFit and points to a star">
+    <img src="docs/assets/astrafit.svg" width="154" alt="AstraFit logo with three points, x and y error bars, and a fitted curve rising toward a star">
   </picture>
 </p>
 
