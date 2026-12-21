@@ -15,10 +15,11 @@ Fit and compare equations when measurement uncertainty affects both the predicto
 and the response. Estimate intrinsic scatter, impose limits on true physical
 quantities, and track each candidate from its original expression to a fitted model.
 
-**[Explore the synthetic galaxy notebook](examples/synthetic_galaxies.ipynb)**
-to recover a known nonlinear relation, constrain true bulge fractions, compare
-candidate equations and test predictions on unseen galaxies. The notebook
-includes the plots and results from a full run.
+**[Start here · Your first fit with AstraFit](examples/getting_started.ipynb)**
+
+Make a small table of noisy points, fit a curve in one line and predict
+`y` at `x = 2`. The notebook includes the results and plots, so you can
+follow along on GitHub or run it yourself.
 
 AstraFit 0.1.0 is a research release for one continuous response and multiple
 predictors. The CPU implementation uses PyTorch in double precision, SciPy,
@@ -49,7 +50,7 @@ To run the notebook from the repository root, use
 
 ```sh
 python -m pip install -e ".[plot]" jupyterlab
-python -m jupyterlab examples/synthetic_galaxies.ipynb
+python -m jupyterlab examples/getting_started.ipynb
 ```
 
 The distribution name and import are both `astrafit`. No public package upload
