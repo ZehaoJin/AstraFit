@@ -33,16 +33,20 @@ def generate_data(n=240, seed=42):
     x_3_plus = rng.uniform(0.08, 0.12, n)
     y_minus, y_plus = 0.10, 0.05
 
+    measured_x_2 = x_2 + rng.normal(0, x_2_std)
+    measured_x_3 = measure_asymmetric(x_3, x_3_minus, x_3_plus, rng)
+    measured_y = measure_asymmetric(y, y_minus, y_plus, rng)
+
     return pd.DataFrame({
-        "x_1": x_1,
-        "x_2": x_2 + rng.normal(0, x_2_std),
-        "x_3": measure_asymmetric(x_3, x_3_minus, x_3_plus, rng),
-        "y": measure_asymmetric(y, y_minus, y_plus, rng),
-        "x_2_std": x_2_std,
-        "x_3_std_minus": x_3_minus,
-        "x_3_std_plus": x_3_plus,
+        "y": measured_y,
         "y_std_minus": y_minus,
         "y_std_plus": y_plus,
+        "x_1": x_1,
+        "x_2": measured_x_2,
+        "x_2_std": x_2_std,
+        "x_3": measured_x_3,
+        "x_3_std_minus": x_3_minus,
+        "x_3_std_plus": x_3_plus,
     })
 
 
