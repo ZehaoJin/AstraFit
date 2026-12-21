@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use AstraFit in your research, please cite the software using this metadata."
+type: software
+title: "AstraFit: A Statistical Toolkit for Regression Analysis"
+authors:
+  - family-names: Jin
+    given-names: Zehao
+version: "0.1.0"
+repository-code: "https://github.com/ZehaoJin/AstraFit"
+license: MIT
+keywords:
+  - nonlinear regression
+  - measurement errors
+  - intrinsic scatter
+  - model selection
