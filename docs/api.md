@@ -105,8 +105,10 @@ options are supplied to `fit` directly.
 
 ## Results
 
-- `result.summary()` returns printable text. `coefficients` and
-  `parameter_errors` are dictionaries. `intrinsic_scatter`, `scatter_error`,
+- Use `result.summary()` as the last expression in a Jupyter cell to display
+  the fitted equation, parameter estimates, local standard errors and fit
+  statistics. Use `print(result.summary())` for plain text in scripts.
+- `coefficients` and `parameter_errors` are dictionaries. `intrinsic_scatter`, `scatter_error`,
   `fitted_equation` and `complexity` are scalar attributes.
 - `covariance` is a labeled DataFrame for free coefficients and physical
   scatter, including cross-terms. `standard_errors` is its square-root diagonal.

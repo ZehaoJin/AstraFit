@@ -81,6 +81,9 @@ print(result.covariance)
 print(result.predict({"x": [0.5]}, errors={"x": 0.08, "y": 0.1}))
 ```
 
+In Jupyter, put `result.summary()` on the last line of a cell to display
+parameter estimates, local standard errors and fit statistics as tables.
+
 The response column defaults to `y`. By default, symbols matching columns are
 predictors and remaining names are free coefficients. Explicit parameter names
 catch misspelled columns. Numerical literals in manual formulas stay fixed.

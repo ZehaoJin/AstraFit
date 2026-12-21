@@ -53,7 +53,42 @@ def test_ml_matches_least_squares_and_normalized_aic():
     assert np.linalg.eigvalsh(result.covariance).min() > 0
     assert result.hessian.shape == (3, 3)
     assert result.predictions.index.equals(df.index)
-    assert "AstraFit ML" in result.summary()
+    summary = result.summary()
+    assert "AstraFit ML" in summary
+    assert "Maximum likelihood (ML)" in summary._repr_html_()
+
+
+def test_summary_preserves_text_and_escapes_html(capsys):
+    target = "y <signal>"
+    data = line().rename(columns={"y": target})
+    result = af.fit("a*x+b", data, target=target, fixed={"b": 0.7}, statistics=False)
+    result.diagnostics["warnings"].append("Check a < b & b > 0")
+    summary = result.summary()
+    assert isinstance(summary, str)
+    assert capsys.readouterr().out == ""
+    assert summary.startswith(f"AstraFit MAP | {target} = {result.fitted_equation}\n")
+    assert "Warning: Check a < b & b > 0" in summary
+    print(summary)
+    assert capsys.readouterr().out == summary + "\n"
+
+    html = summary._repr_html_()
+    assert html.count("<table") == 2
+    assert "Maximum a posteriori (MAP)" in html
+    assert "Local standard error" in html and "fixed" in html
+    assert f"≈ {result.coefficients['a']:.6g}*x" in html
+    assert result.fitted_equation in html
+    assert "Intrinsic scatter" in html and f"{result.intrinsic_scatter:.6g}" in html
+    assert "RMSE" in html and f"{result.stats['rmse']:.6g}" in html
+    assert "y &lt;signal&gt;" in html and "<signal>" not in html
+    assert "Check a &lt; b &amp; b &gt; 0" in html
+
+
+def test_summary_ipython_display():
+    formatters = pytest.importorskip("IPython.core.formatters")
+    summary = af.fit("a*x+b", line()).summary()
+    data, _ = formatters.DisplayFormatter().format(summary)
+    assert data["text/plain"] == str(summary)
+    assert data["text/html"] == summary._repr_html_()
 
 
 def test_inference_options_and_new_points():

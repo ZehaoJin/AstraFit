@@ -9,6 +9,7 @@ import torch
 from .data import Observations, as_bounds
 from .engine import Regression
 from .inference import Options, Problem, SCATTER
+from ._summary import format_summary
 from .symbolic import Formula, parameterize
 
 
@@ -353,25 +354,8 @@ class FitResult:
         return self.stats[key]
 
     def summary(self):
-        rows = [
-            f"AstraFit {self.estimator.upper()} | {self.model.target} = {self.fitted_equation}",
-            f"{self.stats['n']} observations  |  converged = {self.converged}",
-            "Parameter                   Estimate     Local SE",
-        ]
-        for name, value in {**self.coefficients, SCATTER: self.intrinsic_scatter}.items():
-            error = (
-                f"{self.standard_errors[name]:.6g}" if name in self.standard_errors else "fixed"
-            )
-            rows.append(f"{name:25} {value:11.6g}  {error:>11}")
-        rows.append(
-            "   ".join(
-                f"{key} = {self.stats[key]:.6g}"
-                for key in ["rmse", "nll", "aic", "bic", "log_evidence", "cv_nll"]
-                if key in self.stats
-            )
-        )
-        rows.extend(f"Warning: {s}" for s in self.diagnostics["warnings"])
-        return "\n".join(rows)
+        """Return a printable string that also displays as tables in Jupyter."""
+        return format_summary(self)
 
 
 def fit(
