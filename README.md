@@ -1,10 +1,24 @@
-# AstraFit
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/astrafit-dark.svg">
+    <img src="docs/assets/astrafit.svg" width="154" alt="A rising curve crosses the A in AstraFit and points to a star">
+  </picture>
+</p>
 
-**A Statistical Toolkit for Regression Analysis**
+<h1 align="center">AstraFit</h1>
+
+<p align="center">
+  <strong>A</strong> <strong>S</strong>tatistical <strong>T</strong>oolkit for <strong>R</strong>egression <strong>A</strong>nalysis
+</p>
 
 Fit and compare equations when measurement uncertainty affects both the predictors
 and the response. Estimate intrinsic scatter, impose limits on true physical
 quantities, and track each candidate from its original expression to a fitted model.
+
+**[Explore the synthetic galaxy notebook](examples/synthetic_galaxies.ipynb)**
+to recover a known nonlinear relation, constrain true bulge fractions, compare
+candidate equations and test predictions on unseen galaxies. The notebook
+includes the plots and results from a full run.
 
 AstraFit 0.1.0 is a research release for one continuous response and multiple
 predictors. The CPU implementation uses PyTorch in double precision, SciPy,
@@ -29,6 +43,13 @@ python -m pip install -e ".[plot,test]"
 python -m pytest -q
 python examples/quickstart.py
 python examples/search.py
+```
+
+To run the notebook from the repository root, use
+
+```sh
+python -m pip install -e ".[plot]" jupyterlab
+python -m jupyterlab examples/synthetic_galaxies.ipynb
 ```
 
 The distribution name and import are both `astrafit`. No public package upload
