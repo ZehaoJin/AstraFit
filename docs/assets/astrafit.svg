@@ -1,27 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 128" fill="#17163F" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 128" color="#17163F" fill="currentColor" role="img" aria-labelledby="title" aria-describedby="desc">
   <title id="title">AstraFit</title>
-  <desc>Three points with horizontal and vertical error bars surround a fitted curve that crosses the A and rises toward a star.</desc>
+  <desc id="desc">Four measurements with uncapped x and y error bars follow an A-shaped logo's rising curve, with the center of the letter left open.</desc>
   <path d="M25 119 71 9H88L108 58Q100 62 91 65L79.5 36 45.5 119Z
            M98.5 83.5Q107 80 115 75L133 119H112.5Z"/>
-  <path d="M4 108C38 65 108 89 139 38C114 95 44 80 4 108Z"/>
-  <path d="M142 6C143.7 16.5 145.5 18.3 156 20
-           C145.5 21.7 143.7 23.5 142 34
-           C140.3 23.5 138.5 21.7 128 20
-           C138.5 18.3 140.3 16.5 142 6Z"/>
-  <!-- Each marker has capped error bars in x and y. -->
-  <g transform="translate(27 73)">
-    <path d="M-10 -0.8H10V0.8H-10Z M-10.8 -2.6h1.6v5.2h-1.6Z M9.2 -2.6h1.6v5.2h-1.6Z
-             M-0.8 -9H0.8V9H-0.8Z M-2.6 -9.8h5.2v1.6h-5.2Z M-2.6 8.2h5.2v1.6h-5.2Z"/>
-    <circle r="4"/>
+  <path d="M4 108C43 66 106 96 141 29C113 98 41 75 4 108Z"/>
+  <g transform="translate(26 79)">
+    <path d="M-10 0H7 M0 -7V8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <circle r="3.3"/>
   </g>
-  <g transform="translate(74 100)">
-    <path d="M-10 -0.8H10V0.8H-10Z M-10.8 -2.6h1.6v5.2h-1.6Z M9.2 -2.6h1.6v5.2h-1.6Z
-             M-0.8 -9H0.8V9H-0.8Z M-2.6 -9.8h5.2v1.6h-5.2Z M-2.6 8.2h5.2v1.6h-5.2Z"/>
-    <circle r="4"/>
+  <g transform="translate(75 96)">
+    <path d="M-8 0H12 M0 -7V8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <circle r="3"/>
   </g>
-  <g transform="translate(116 43)">
-    <path d="M-8 -0.8H8V0.8H-8Z M-8.8 -2.6h1.6v5.2h-1.6Z M7.2 -2.6h1.6v5.2h-1.6Z
-             M-0.8 -10H0.8V10H-0.8Z M-2.6 -10.8h5.2v1.6h-5.2Z M-2.6 9.2h5.2v1.6h-5.2Z"/>
-    <circle r="4"/>
+  <g transform="translate(117 46)">
+    <path d="M-7 0H6 M0 -11V7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <circle r="3.1"/>
+  </g>
+  <g transform="translate(140 54)">
+    <path d="M-9 0H8 M0 -7V6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <circle r="3"/>
   </g>
 </svg>
