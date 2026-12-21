@@ -14,16 +14,10 @@ AstraFit is a general-purpose statistical toolkit for fitting and comparing **mu
 
 ## Walkthrough
 
-**[▶ Watch with narration and captions (2:37, MP4)](docs/assets/astrafit-walkthrough.mp4?raw=true)** · [Timestamped transcript](docs/walkthrough.md)
+Follow a nonlinear equation from simplification to fitting. Watch the predictions
+and intrinsic scatter change at each optimizer step, then explore the fit results.
 
-Follow one measurement through the fit, see how AstraFit estimates intrinsic scatter,
-then test two equations on held-out data. The silent animation below shows the full walkthrough.
-
-<p align="center">
-  <a href="docs/assets/astrafit-walkthrough.mp4?raw=true">
-    <img src="docs/assets/astrafit-walkthrough.gif" width="720" alt="AstraFit walkthrough showing measurement errors, physical constraints, weighted integration, optimization and model comparison. Open the narrated video.">
-  </a>
-</p>
+https://github.com/user-attachments/assets/e0e8f132-0b7c-4e6c-9d63-30451cb125ab
 
 ## Install
 
