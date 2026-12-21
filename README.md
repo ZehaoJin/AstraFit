@@ -17,7 +17,7 @@ AstraFit is a general-purpose statistical toolkit for fitting and comparing **mu
 Follow a nonlinear equation from simplification to fitting. Watch the predictions
 and intrinsic scatter change at each optimizer step, then explore the fit results.
 
-https://github.com/user-attachments/assets/e0e8f132-0b7c-4e6c-9d63-30451cb125ab
+https://github.com/user-attachments/assets/fec2ac10-f4d3-4bfa-9755-8f5e05cf8dfd
 
 ## Install
 
