@@ -84,6 +84,14 @@ print(result.predict({"x": [0.5]}, errors={"x": 0.08, "y": 0.1}))
 In Jupyter, put `result.summary()` on the last line of a cell to display
 parameter estimates, local standard errors and fit statistics as tables.
 
+Export the fitted equation as [LaTeX](docs/api.md#latex-equations) for a paper
+or notebook.
+
+```python
+print(result.latex())
+print(result.latex(error=True))  # Include each free coefficient's standard error
+```
+
 The response column defaults to `y`. By default, symbols matching columns are
 predictors and remaining names are free coefficients. Explicit parameter names
 catch misspelled columns. Numerical literals in manual formulas stay fixed.

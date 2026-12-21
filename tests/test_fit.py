@@ -91,6 +91,34 @@ def test_summary_ipython_display():
     assert data["text/html"] == summary._repr_html_()
 
 
+def test_latex_equation_with_errors_and_fixed_intercept():
+    data = line().rename(columns={"x": "x_1", "y": "y_2"})
+    data["x_1"] *= -1
+    result = af.fit("a*x_1+b", data, target="y_2", fixed={"b": 0.7})
+    estimate = f"{result.coefficients['a']:.6g}"
+    error = f"{result.parameter_errors['a']:.6g}"
+    plain = result.latex()
+    annotated = result.latex(error=True)
+    assert isinstance(plain, str) and plain == result.latex(error=False)
+    assert plain.startswith("y_{2} = ") and "x_{1}" in plain
+    assert estimate in plain.replace(" ", "") and "0.7" in plain
+    assert r"\pm" not in plain and "$" not in plain
+    assert rf"\left({estimate} \pm {error}\right)" in annotated
+    assert annotated.count(r"\pm") == 1 and "0.7" in annotated
+    assert result.latex() == plain
+
+
+def test_latex_preserves_symbols_in_nonlinear_expressions():
+    from astrafit.symbolic import Formula
+
+    formula = Formula("a*exp(-aa*x_1**2)+a*x_2", ["x_1", "x_2"], "y")
+    latex = formula.latex("flux [%]", {"a": 0, "aa": 2e-7}, {"a": 0.03, "aa": 1e-8})
+    assert latex.startswith(r"\text{flux [\%]} = ")
+    assert latex.count(r"\left(0 \pm 0.03\right)") == 2
+    assert r"2 \times 10^{-7} \pm 1 \times 10^{-8}" in latex
+    assert "x_{1}^{2}" in latex and "x_{2}" in latex
+
+
 def test_inference_options_and_new_points():
     data = line()
     model = af.Model(
@@ -126,6 +154,8 @@ def test_custom_prior_and_active_bound():
     assert r.coefficients["a"] == pytest.approx(1.7)
     assert r.diagnostics["boundary"] and np.isnan(r.scatter_error)
     assert np.isnan(r.stats["log_evidence"])
+    assert r"\pm \mathrm{N/A}" in r.latex(error=True)
+    assert "nan" not in r.latex(error=True)
 
 
 def test_mixed_errors_and_constraint():

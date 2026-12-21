@@ -357,6 +357,16 @@ class FitResult:
         """Return a printable string that also displays as tables in Jupyter."""
         return format_summary(self)
 
+    def latex(self, error: bool = False) -> str:
+        """Return the fitted equation as LaTeX without math delimiters.
+
+        With error=True, show each free coefficient with its local standard
+        error. Fixed coefficients have no error and unavailable errors show N/A.
+        """
+        return self._engine.formula.latex(
+            self.model.target, self.coefficients, self.parameter_errors if error else {}
+        )
+
 
 def fit(
     equation,

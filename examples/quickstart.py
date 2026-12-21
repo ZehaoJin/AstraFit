@@ -33,6 +33,7 @@ def main():
     results = models.fit(df, constraints={"bt": (0, 1)}, scatter_median=0.15, strict=True)
     fit = results["with_fraction"]
     print(fit.summary())
+    print(fit.latex(error=True))
     print(fit.covariance)
     print(
         fit.predict(

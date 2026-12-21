@@ -190,6 +190,25 @@ def deduplicate(equations, *, tie=True):
     return list(best.values())
 
 
+def _latex_number(value):
+    mantissa, _, exponent = f"{value:.6g}".partition("e")
+    if exponent:
+        return rf"{mantissa} \times 10^{{{int(exponent)}}}"
+    return mantissa
+
+
+def _latex_target(target):
+    name = str(target)
+    if name.isidentifier() and not name.startswith("_"):
+        return sp.latex(sp.Symbol(name))
+    # Response column labels can contain spaces and TeX control characters.
+    escapes = {c: "\\" + c for c in "&%$#_{}"}
+    escapes.update(
+        {"\\": r"\textbackslash{}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
+    )
+    return r"\text{" + name.translate(str.maketrans(escapes)) + "}"
+
+
 class Formula:
     def __init__(self, text, columns, target, parameters=None):
         self.expr, _, names, self.complexity = _parse(text)
@@ -222,6 +241,25 @@ class Formula:
         return str(
             self.expr.xreplace({sp.Symbol(k): sp.Float(float(v), 15) for k, v in values.items()})
         )
+
+    def latex(self, target, values, errors):
+        # Label each symbol before numeric substitution can merge distinct
+        # coefficients or eliminate a coefficient whose estimate is zero.
+        labels, signs = {}, {}
+        for name, value in values.items():
+            symbol = sp.Symbol(name)
+            if name in errors:
+                se = errors[name]
+                width = _latex_number(se) if math.isfinite(se) else r"\mathrm{N/A}"
+                labels[symbol] = rf"\left({_latex_number(value)} \pm {width}\right)"
+            else:
+                if value < 0:
+                    signs[symbol] = -symbol
+                number = _latex_number(abs(value))
+                # Group scientific notation when a coefficient is raised to a power.
+                labels[symbol] = rf"\left({number}\right)" if r"\times" in number else number
+        rhs = sp.latex(self.expr.xreplace(signs), symbol_names=labels)
+        return f"{_latex_target(target)} = {rhs}"
 
     def affine(self, cols):
         syms = [sp.Symbol(self.variables[j]) for j in cols]

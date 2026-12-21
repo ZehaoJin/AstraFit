@@ -131,6 +131,34 @@ options are supplied to `fit` directly.
   boundary and curvature diagnostics, coefficient Jacobian rank at the observed
   inputs, tangent discrepancy, integration sample count and warnings.
 
+### LaTeX equations
+
+`result.latex()` returns the fitted mean equation as a Python string, including
+the response name and equals sign. The string omits math delimiters so you can
+paste it into an equation environment or pass it to Jupyter's `Math`.
+
+```python
+print(result.latex())            # Copy the LaTeX source
+print(result.latex(error=True))  # Include coefficient uncertainties
+```
+
+With `error=True`, each free coefficient appears as **(estimate ± standard error)**
+using the local standard error in `result.parameter_errors`. Shared coefficients
+carry the same error wherever they appear. Fixed coefficients have no error
+term. An unavailable standard error appears as `N/A`. Estimates and errors use
+up to six significant digits.
+
+Report intrinsic scatter and its uncertainty separately with
+`result.intrinsic_scatter` and `result.scatter_error`.
+
+In Jupyter, `Math` renders the LaTeX string as an equation.
+
+```python
+from IPython.display import Math, display
+
+display(Math(result.latex(error=True)))
+```
+
 ## Search archives, ranking and validation
 
 `af.simplify(text)` performs symbolic simplification with fixed numbers.
