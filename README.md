@@ -7,7 +7,7 @@
 
 AstraFit is a general-purpose statistical toolkit for fitting and comparing **multivariable nonlinear** relations in the presence of **heterogeneous and asymmetric measurement uncertainties**, **intrinsic scatter** and **physical constraints** on latent quantities.
 
-https://github.com/user-attachments/assets/baf49bdf-b7c3-4cd9-9043-6eea4cc1721b
+https://github.com/user-attachments/assets/89e3391d-44fd-4ddf-ba57-a306f8f08eef
 
 ### Contents
 
