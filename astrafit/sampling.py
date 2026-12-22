@@ -1,4 +1,4 @@
-"""Pairs bootstrap, joint random-walk Metropolis and predictive simulation."""
+"""Pairs bootstrap, joint Metropolis-Hastings and predictive simulation."""
 
 from dataclasses import replace
 
@@ -313,32 +313,85 @@ def _proposal(result, problem):
     return np.diag(widths)
 
 
-def _chain(problem, center, root, draws, warmup, rng):
+def _student_log_kernel(white):
+    """Unnormalized multivariate Student density, seven degrees of freedom."""
+    return -0.5 * (7 + len(white)) * np.log1p((white @ white) / 7)
+
+
+def _refresh_proposal(history):
+    """Estimate location and shape once during warmup in preconditioned coordinates."""
+    # Shrink toward the curvature approximation to retain support in directions
+    # that happened to move very little during this chain's warmup.
+    d = history.shape[1]
+    location = 0.85 * history.mean(axis=0)
+    shape = 0.8 * np.atleast_2d(np.cov(history.T)) + 0.2 * np.eye(d)
+    if np.isfinite(location).all() and np.isfinite(shape).all():
+        try:
+            factor = np.linalg.cholesky(shape)
+            return location, factor, np.linalg.inv(factor)
+        except np.linalg.LinAlgError:
+            pass
+    return np.zeros(d), np.eye(d), np.eye(d)
+
+
+def _chain(problem, center, root, draws, warmup, rng, *, mixed):
     d = len(center)
     point, current = center, _log_density(problem, center)
+    white = np.zeros(d)
     for attempt in range(50):
-        trial = center + (2 * 0.9**attempt) * (root @ rng.normal(size=d))
+        jitter = rng.normal(size=d)
+        trial = center + (2 * 0.9**attempt) * (root @ jitter)
         logp = _log_density(problem, trial)
         if np.isfinite(logp):
             point, current = trial, logp
+            white = (2 * 0.9**attempt) * jitter
             break
     scale = 2.38 / np.sqrt(d)
     target = 0.44 if d == 1 else 0.234
     retained = np.empty((draws, d))
-    accepted = 0
+    accepted = local_steps = 0
+    global_draws = global_accepts = 0
+    refresh = warmup // 2 if mixed and warmup >= max(200, 30 * d) else 0
+    history = np.empty((refresh, d))
+    location, factor, inverse = np.zeros(d), np.eye(d), np.eye(d)
     for i in range(warmup + draws):
-        trial = point + scale * (root @ rng.normal(size=d))
+        if refresh and i == refresh:
+            location, factor, inverse = _refresh_proposal(history[refresh // 5 :])
+        # Mix two separately reversible transitions. Kernel selection is
+        # independent of the state. Only the local proposal is symmetric.
+        independent = mixed and rng.random() < 0.7
+        correction = 0.0
+        if independent:
+            noise = rng.normal(size=d) / np.sqrt(rng.chisquare(7) / 7)
+            proposed = location + factor @ noise
+            trial = center + root @ proposed
+            correction = _student_log_kernel(inverse @ (white - location))
+            correction -= _student_log_kernel(noise)
+        else:
+            noise = rng.normal(size=d)
+            proposed = white + scale * noise
+            trial = center + root @ proposed if mixed else point + scale * (root @ noise)
         logp = _log_density(problem, trial)
-        accept = np.log1p(-rng.random()) < logp - current
+        accept = np.log1p(-rng.random()) < logp - current + correction
         if accept:
-            point, current = trial, logp
+            point, current, white = trial, logp, proposed
         if i < warmup:
-            # Robbins-Monro updates stop completely before retaining draws.
-            scale *= np.exp((float(accept) - target) / (i + 10) ** 0.6)
+            if i < refresh:
+                history[i] = white
+            if not independent:
+                scale *= np.exp((float(accept) - target) / (local_steps + 10) ** 0.6)
+                local_steps += 1
         else:
             retained[i - warmup] = point
             accepted += int(accept)
-    return retained, accepted / draws, scale
+            global_draws += int(independent)
+            global_accepts += int(independent and accept)
+    counts = dict(
+        independence_proposed=global_draws, independence_accepted=global_accepts,
+        local_proposed=draws - global_draws, local_accepted=accepted - global_accepts,
+        proposal_refresh=refresh,
+    )
+    return retained, accepted / draws, scale, counts
 
 
 def _chain_stats(x):
@@ -373,10 +426,12 @@ def _diagnose(values):
     return max(rhat, folded), bulk, tail
 
 
-def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42):
+def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampler="mixed"):
     """Sample all free parameters with independent preconditioned Metropolis chains."""
     for value, name, minimum in [(chains, "chains", 2), (warmup, "warmup", 0), (draws, "draws", 8)]:
         _count(value, name, minimum)
+    if sampler not in ("mixed", "random_walk"):
+        raise ValueError("sampler must be 'mixed' or 'random_walk'")
     if result.estimator != "map" or not result.converged:
         raise ValueError("Posterior sampling requires a converged MAP fit")
     m = result._engine
@@ -386,16 +441,18 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42):
     if not np.isfinite(_log_density(problem, result.coordinates)):
         raise ValueError("Nonfinite initial posterior density")
     root = _proposal(result, problem)
-    states, rates, scales = [], [], []
+    states, rates, scales, moves = [], [], [], []
     for stream in np.random.SeedSequence(seed).spawn(chains):
-        chain, rate, scale = _chain(
-            problem, result.coordinates, root, draws, warmup, np.random.default_rng(stream)
+        chain, rate, scale, counts = _chain(
+            problem, result.coordinates, root, draws, warmup, np.random.default_rng(stream),
+            mixed=sampler == "mixed",
         )
         # Transfer the retained draws once per chain, leaving the proposal
         # generator and acceptance test on the host for reproducible seeding.
         states.extend(problem.decode(z)[0] for z in tensor(chain, device=m.device))
         rates.append(rate)
         scales.append(scale)
+        moves.append(counts)
     index = pd.MultiIndex.from_product([range(chains), range(draws)], names=["chain", "draw"])
     warnings = []
     diag = dict(
@@ -405,6 +462,8 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42):
         seed=seed,
         acceptance=rates,
         proposal_scale=scales,
+        sampler=sampler,
+        moves=moves,
         rhat={},
         ess_bulk={},
         ess_tail={},

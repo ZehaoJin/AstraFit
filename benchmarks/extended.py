@@ -137,9 +137,9 @@ def interval_summary(records):
     )
 
 
-def run(full=False, *, progress=False, scatter_prior=None):
+def run(full=False, *, progress=False, scatter_prior=None, sampler="mixed"):
     count = 20 if full else 2
-    options = dict(chains=4, draws=3000 if full else 100, warmup=1000 if full else 50)
+    options = dict(chains=4, draws=3000 if full else 100, warmup=1000 if full else 50, sampler=sampler)
     resamples = 200 if full else 10
     recovery_rows, posterior, bootstrap = {}, {}, {}
     statuses = {"upper": 0, "lower": 0, "detected": 0}
@@ -187,11 +187,14 @@ def run(full=False, *, progress=False, scatter_prior=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full", action="store_true")
+    parser.add_argument("--sampler", choices=("mixed", "random_walk"), default="mixed")
+    parser.add_argument("--require-diagnostics", action="store_true",
+                        help="Fail when any posterior dataset has a diagnostic warning.")
     parser.add_argument("--scatter-prior", choices=("half_cauchy", "lognormal"))
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     torch.set_num_threads(1)
-    report = run(args.full, progress=True, scatter_prior=args.scatter_prior)
+    report = run(args.full, progress=True, scatter_prior=args.scatter_prior, sampler=args.sampler)
     text = json.dumps(report, indent=2, allow_nan=False) + "\n"
     if args.output:
         args.output.write_text(text, encoding="utf-8", newline="\n")
@@ -202,3 +205,5 @@ if __name__ == "__main__":
         for k in ("posterior", "bootstrap")
     ):
         raise SystemExit("Some trials failed. Inspect the report for affected seeds.")
+    if args.require_diagnostics and report["posterior"]["passed"]["datasets"] < report["posterior"]["attempts"]:
+        raise SystemExit("Posterior diagnostics failed. Inspect the report for affected seeds.")

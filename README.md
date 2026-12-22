@@ -229,7 +229,7 @@ fits.pareto_front("bic")
 <details>
 <summary>More guides and validation results</summary>
 
-- [Uncertainty intervals](docs/sampling.md) covers bootstrap refits, posterior sampling and prediction with parameter uncertainty.
+- [Uncertainty intervals](docs/sampling.md) covers bootstrap refits, posterior sampling and prediction with parameter uncertainty. From v1.2.1, posterior sampling mixes local and independent proposals. Use `sampler="random_walk"` to replay earlier chains.
 - [Observational data](docs/observation.md) covers upper and lower limits, robust scatter and Gaussian mixtures.
 - [Comparing equations](docs/comparison.md) covers parallel fits, checkpoints, nested validation and selection stability. [Equation domains](docs/domains.md) explains when simplification is safe.
 - [Simulation results](docs/validation.md) · [Interval coverage](docs/extended.md) · [Scatter priors](docs/scatter-priors.md) · [Changes since v0.1.0](CHANGELOG.md)

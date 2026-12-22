@@ -487,11 +487,11 @@ class FitResult:
 
         return bootstrap(self, n_resamples, seed=seed)
 
-    def sample_posterior(self, draws=1000, *, warmup=500, chains=4, seed=42):
-        """Draw joint posterior samples from a converged MAP fit."""
+    def sample_posterior(self, draws=1000, *, warmup=500, chains=4, seed=42, sampler="mixed"):
+        """Draw from a MAP fit using mixed Metropolis or the legacy 'random_walk' kernel."""
         from .sampling import sample_posterior
 
-        return sample_posterior(self, draws, warmup=warmup, chains=chains, seed=seed)
+        return sample_posterior(self, draws, warmup=warmup, chains=chains, seed=seed, sampler=sampler)
 
     def check_integration(self, *, samples=None, seeds=(42, 73)):
         """Compare conditional scores for direct integration at the fitted parameters."""

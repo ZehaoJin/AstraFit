@@ -59,16 +59,31 @@ testing. The sampler targets the joint likelihood with all configured
 Custom log priors must define proper distributions. Review prior sensitivity,
 particularly when scatter is small compared with the noise.
 
-Each chain runs random-walk Metropolis in the same internal coordinates
+Each chain runs Metropolis-Hastings in the same internal coordinates
 as optimization. The density includes the log Jacobian
 $$(d+1)\log |R|/2$$
 for the transformation from factor coordinates to free correlations.
 Width and scatter priors enter on their log scales. For custom priors
 specified on physical scatter, the fit includes the change-of-variable
-Jacobian once. The proposal uses the inverse local Hessian when positive definite, otherwise
-a diagonal estimate from one-coordinate density drops. Chains jitter the
-starting point independently, adapt a scalar proposal multiplier during
-warmup, then freeze it. Proposals outside the fitted bounds or with
+Jacobian once. The sampler uses the inverse local Hessian when positive
+definite, otherwise a diagonal estimate from one-coordinate density drops.
+Chains jitter the starting point independently.
+
+From v1.2.1, `sampler="mixed"` selects an independent multivariate Student-t
+proposal with seven degrees of freedom on 70% of steps and a local Gaussian
+random walk otherwise. The independent step includes the ratio of proposal
+densities at the current and proposed points. It starts centered on the MAP.
+With at least 200 warmup steps and at least 30 per free parameter, each chain
+updates the location and shape once, halfway through warmup, using a
+regularized estimate from that chain. The local scale adapts during warmup.
+All proposal parameters are fixed before keeping draws. Inspect
+`post.diagnostics["moves"]` for proposed and accepted counts by chain and
+move type. The aggregate acceptance warning still applies. Check diagnostics
+even for long chains, especially near boundaries or with multiple modes.
+
+To replay the pre-1.2.1 kernel and seeded sequence in the same environment,
+pass `sampler="random_walk"`. The new default changes seeded draws.
+Proposals outside the fitted bounds or with
 nonfinite density are rejected. The integrated likelihood retains the
 fit's tangent approximation or fixed quadrature grid. Check integration
 accuracy separately. Runtime usually scales with the total number of

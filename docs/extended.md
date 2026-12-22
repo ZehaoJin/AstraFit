@@ -3,7 +3,11 @@
 Run the [extended benchmark](../benchmarks/extended.py) from the source
 root. The short run exercises two datasets, with intentionally short
 chains and only ten bootstrap resamples. Use the full run for the
-[recorded results](../benchmarks/extended.json).
+[recorded results](../benchmarks/extended.json). The archived runs used the
+original random walk. To reproduce that kernel, add `--sampler random_walk`.
+For a fresh full run, `--require-diagnostics` makes any posterior diagnostic
+warning fail the command after saving the report. Short runs deliberately
+use too few draws to assess convergence.
 
 ```sh
 python -m benchmarks.extended

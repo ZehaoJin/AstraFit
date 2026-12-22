@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1
+
+- Improve mixing for joint posterior draws with noisy predictors and free
+  scatter. The default Metropolis sampler mixes local steps with independent
+  Student-t proposals. Targets, draw budgets and diagnostic thresholds are
+  unchanged. Seeded draws change. Set `sampler="random_walk"` for the old kernel.
+- Report per-chain move counts. Check posterior moments and convergence
+  against an independent noisy-line calculation and a bounded analytic law.
+  The extended benchmark accepts `--require-diagnostics` to fail on warnings.
+
 ## 1.2.0
 
 - Combine `constraints`, open `exclude` intervals and trusted `domain`
