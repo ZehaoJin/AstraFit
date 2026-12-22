@@ -1,11 +1,12 @@
-"""Run with python examples/quickstart.py after installing AstraFit."""
+"""Run python examples/quickstart.py, optionally with --device cuda:0."""
 
+import argparse
 import numpy as np
 import pandas as pd
 import astrafit as af
 
 
-def main():
+def main(device="cpu"):
     rng = np.random.default_rng(93)
     n = 80
     x = rng.normal(0, 0.8, n)
@@ -30,8 +31,11 @@ def main():
             "with_fraction": "a*x+b*bt+c",
         }
     )
-    results = models.fit(df, constraints={"bt": (0, 1)}, scatter_median=0.15, strict=True)
+    results = models.fit(
+        df, device=device, constraints={"bt": (0, 1)}, scatter_median=0.15, strict=True
+    )
     fit = results["with_fraction"]
+    print("Fit device", fit.device)
     print(fit.summary())
     print(fit.latex(error=True))
     print(fit.covariance)
@@ -48,4 +52,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", default="cpu", help="cpu (default), cuda or cuda:N")
+    main(parser.parse_args().device)

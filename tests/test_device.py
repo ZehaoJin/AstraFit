@@ -1,6 +1,9 @@
 """Device requests, CPU defaults and checkpoint isolation."""
 
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 
@@ -69,3 +72,21 @@ def test_cuda_checkpoint_resume_and_sensitivity(tmp_path):
     np.testing.assert_allclose(r.coordinates, cpu["line"].coordinates, atol=2e-5, rtol=2e-5)
     np.testing.assert_array_equal(r.coordinates, gpu["line"].coordinates)
     assert r.sensitivity({"alternative": {"scatter_prior": "half_cauchy"}}).converged.all()
+
+
+@pytest.mark.skipif(not torch.version.cuda or not torch.cuda.is_available(), reason="Requires NVIDIA CUDA")
+def test_cuda_reproduces_worked_notebook_with_auxiliary_fits():
+    csv = Path(__file__).resolve().parents[1] / "examples" / "synthetic_data.csv"
+    fit = af.fit(
+        "(a + b*x_1) * exp(-c*x_2**2) + d*x_3",
+        pd.read_csv(csv),
+        constraints={"x_3": (0, 1)},
+        bounds={"c": (0, None)},
+        integration="quadrature",
+        device="cuda",
+    )
+    assert fit.converged and fit._engine.x.is_cuda
+    assert fit.intrinsic_scatter == pytest.approx(0.10972236, abs=2e-5)
+    assert fit.scatter_error == pytest.approx(0.01499451, abs=2e-5)
+    assert fit.score("bic") == pytest.approx(-84.629502, abs=2e-4)
+    assert fit.score("log_evidence") == pytest.approx(30.5605, abs=2e-3)

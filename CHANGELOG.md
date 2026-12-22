@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0
+
+Existing calls still use CPU. Pass [`device="cuda"`](docs/api.md#cpu-and-nvidia-cuda)
+or a visible GPU index such as `device="cuda:0"` to run double-precision
+likelihoods, latent integration and derivatives on an NVIDIA GPU. Check
+`result.device` for the resolved device. A CUDA request fails explicitly
+if the GPU is unavailable.
+
+- Prediction, uncertainty calculations, equation comparisons and validation
+  inherit the selected device. The numerical optimizer and tabular results
+  stay on CPU. Checkpoints distinguish device choices.
+- The offline fit builder offers a device selector. The quickstart accepts
+  `--device cuda`. The [synchronized benchmark](benchmarks/device.py)
+  compares fits on the same host with identical input data.
+- Source archives now include the README walkthrough and offline video.
+
 ## 1.0.0
 
 The first stable release brings together the changes below.

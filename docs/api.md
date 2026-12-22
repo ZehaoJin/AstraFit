@@ -1,4 +1,4 @@
-# AstraFit 1.0 API guide
+# AstraFit 1.1 API guide
 
 All public objects are available from `import astrafit as af`.
 
@@ -91,6 +91,7 @@ options are supplied to `fit` directly.
 
 | Keyword | Default | Meaning |
 |---|---|---|
+| `device` | `"cpu"` | CPU, the current NVIDIA GPU (`"cuda"`) or a visible GPU index (`"cuda:0"`) |
 | `estimator` | `"map"` | Posterior mode, or `"ml"` for maximum likelihood |
 | `population` | `"full"` | Learn predictor correlations, set `"diagonal"` or supply a fixed mixture |
 | `reference` | `{}` | Predictor name to (location, scale) for population priors |
@@ -107,6 +108,46 @@ options are supplied to `fit` directly.
 | `statistics` | True | Fit auxiliary models for comparison criteria |
 | `cv` | None | Number of folds or explicit fold labels |
 | `errors`, `correlations`, `covariance` | None | Optional measurement specification |
+
+## CPU and NVIDIA CUDA
+
+Existing calls run on CPU. No GPU runtime is required for CPU use. For an
+NVIDIA GPU, install a CUDA-enabled build of PyTorch appropriate for your
+driver in the target environment. Check `torch.cuda.is_available()` there.
+The same AstraFit package supports both devices.
+
+```python
+import astrafit as af
+import pandas as pd
+
+data = pd.read_csv("examples/synthetic_data.csv")
+result = af.fit(
+    "(a + b*x_1) * exp(-c*x_2**2) + d*x_3", data,
+    constraints={"x_3": (0, 1)}, bounds={"c": (0, None)},
+    integration="quadrature", device="cuda:0",
+)
+print(result.device, result.intrinsic_scatter, result.scatter_error)
+```
+
+Pass `device` to `af.fit`, `af.general_fit`, `model.fit`, `model.cross_validate`,
+`library.fit` or `library.nested_validate`. The index is relative to the devices
+visible to PyTorch. `"cuda"` resolves to the current GPU at fit time. Check
+`result.device` or `result.diagnostics["device"]` for the resolved string.
+Unsupported devices, unavailable CUDA and invalid indices raise an error.
+AstraFit never silently falls back to CPU.
+
+Predictions, integration checks, sensitivity refits, bootstrap fits, posterior
+likelihoods and validation folds inherit the fit device. Return tables remain
+ordinary pandas objects. Write custom priors using differentiable operations on
+the supplied tensor. Use `a.new_tensor(...)` for constants that must share
+its dtype and device. Keep `n_jobs=1` initially. Concurrent candidate fits
+share the requested GPU and increase peak memory. Checkpoints are keyed by
+resolved device. An existing CPU fit will be refitted when requesting CUDA.
+
+Run `python examples/quickstart.py --device cuda` for model comparison.
+Use `python -m benchmarks.device --device cuda:0 --output device.json` in a
+source checkout to time both devices. See the [method](method.md#device-execution)
+for what the timings include.
 
 ## Results
 

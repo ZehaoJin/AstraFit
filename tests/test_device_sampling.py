@@ -13,7 +13,10 @@ from astrafit.inference import Options, Problem
         "cpu",
         pytest.param(
             "cuda:0",
-            marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="NVIDIA CUDA required"),
+            marks=pytest.mark.skipif(
+                not torch.version.cuda or not torch.cuda.is_available(),
+                reason="NVIDIA CUDA required",
+            ),
         ),
     ]
 )

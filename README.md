@@ -110,6 +110,8 @@ result = af.fit(
 
 AstraFit fits the coefficients and intrinsic scatter together. PyTorch computes the likelihood and gradients. The default estimator is maximum a posteriori (MAP). Set `estimator="ml"` for maximum likelihood.
 
+Fits use the CPU by default. With an NVIDIA GPU and CUDA-enabled PyTorch, pass [`device="cuda"`](docs/api.md#cpu-and-nvidia-cuda) to `af.fit()` or `models.fit()`. Both use double precision.
+
 ## Get Fitting Results
 
 ```python
@@ -214,7 +216,7 @@ fits.pareto_front("bic")
 <summary>Assumptions and limitations</summary>
 
 - Missing indexed predictors such as `x3` and `x_3` raise an error. To check custom names, declare the coefficients with `parameters=["a", "b", "c", "d"]` and set `strict_names=True`.
-- AstraFit 1.0.0 fits one continuous response. The default maximum a posteriori
+- AstraFit fits one continuous response. The default maximum a posteriori
   (MAP) fit uses priors. Choose scales appropriate to your units.
 - The default predictor population is Gaussian before truncation. Measurement errors
   are independent across rows. Asymmetric errors use a split-normal likelihood.

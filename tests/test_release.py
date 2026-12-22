@@ -1,21 +1,29 @@
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 
 import astrafit as af
 
 
-def test_pipeline_with_recovery_and_selection(tmp_path):
+@pytest.mark.parametrize("device", [
+    "cpu",
+    pytest.param("cuda", marks=pytest.mark.skipif(
+        not torch.version.cuda or not torch.cuda.is_available(), reason="NVIDIA CUDA required"
+    )),
+])
+def test_pipeline_with_recovery_and_selection(tmp_path, device):
     rng = np.random.default_rng(320)
     x = rng.normal(size=64)
     data = af.from_arrays(x, 1.1 * x + 0.6 * x * x + rng.normal(0, 0.15, len(x)), y_err=0.05)
     models = af.EquationLibrary({"linear": "a*x0", "curve": "a*x0+b*x0**2"})
-    config = dict(n_jobs=2, checkpoint=tmp_path, scatter_median=0.15)
+    config = dict(n_jobs=2, checkpoint=tmp_path, scatter_median=0.15, device=device)
     first = models.fit(data, **config)
     assert first.rank("bic").iloc[0].id == "curve"
     resumed = models.fit(data, **config)
     assert resumed.resumed == ["linear", "curve"]
     nested = models.nested_validate(data, folds=3, inner_folds=2, **config)
+    assert all(fit._engine.device.type == device for fit in nested.fits.values())
     assert nested.stability.loc[models.models["curve"].equation, "wins"] == 3
     assert (nested.selections.id == "curve").all()
     assert nested.metrics["rmse"] < 0.25

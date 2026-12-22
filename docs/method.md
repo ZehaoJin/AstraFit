@@ -227,3 +227,51 @@ weighted sum of joint component densities restricted to H by the weighted
 sum of the component gate probabilities. Forecast moments condition
 only on predictors. Use total variance across components. See the
 [observational guide](observation.md) for details.
+
+## Device execution
+
+Both devices evaluate the same likelihood in float64. DataFrame parsing,
+measurement checks and scrambled Sobol generation run on CPU. The fit keeps
+measurements, population parameters, integration nodes and differentiable
+likelihood calculations on the requested device. CUDA uses batched triangular
+solves for multivariate Gaussian updates. It checks factorization status on
+the device and propagates nonfinite trials to the optimizer. Reductions,
+factorization and optimizer stopping points can differ slightly between devices.
+
+SciPy controls the least-squares initialization and L-BFGS-B search on CPU.
+Each step sends a parameter vector and receives the objective and gradient.
+PyTorch computes curvature on the chosen device. The small information
+matrix returns to CPU for inversion, evidence checks and reporting.
+Resampling indices, random proposals, SciPy truncated-normal quantiles,
+chain diagnostics and plotting use CPU. Posterior sampling still runs a
+sequential Python chain. Independent draws and candidate equations are
+not distributed across GPUs.
+
+The [device benchmark](../benchmarks/device.py) measures whole nonlinear MAP
+fits, including transfers, optimization, the Hessian and fitted predictions.
+It sets `statistics=False` to exclude auxiliary ML and evidence fits. It
+uses one CPU thread, warms up each workload, synchronizes the GPU before
+and after each timed fit, and reports median elapsed time and peak memory.
+Small fits can spend more time on launches and synchronization than on
+arithmetic. Large quadrature grids and vectorized second derivatives can
+require substantial memory. Compare timings on your hardware and recheck
+integration accuracy before reducing the sample count.
+
+### Measured example
+
+On one Linux host with an NVIDIA A100-SXM4-80GB, Python 3.12.0 and
+PyTorch 2.5.1+cu124, we ran `python -m benchmarks.device --device cuda:0`.
+We set `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `OPENBLAS_NUM_THREADS`
+to 1. Each fit used 512 quadrature samples per row. Times are medians of
+three runs after one warm-up per device and dataset, with CPU timed first.
+
+| Data | CPU (one thread) | A100 | CPU time / GPU time |
+| --- | ---: | ---: | ---: |
+| Worked example, 240 rows | 3.864 s | 0.451 s | 8.58 |
+| Generated data, 1,024 rows, seed 42 | 22.561 s | 0.509 s | 44.32 |
+
+All fits converged. Across the measured GPU runs, the largest absolute
+differences from the first CPU fit for each dataset were below
+`3.1e-13` for coefficients, `2.4e-14` for intrinsic scatter and `4.6e-12`
+for log likelihood. These measurements describe these two workloads on
+one host. The ratios depend on CPU thread count, hardware, model and data.
