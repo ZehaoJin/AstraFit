@@ -11,7 +11,9 @@
 - Prediction, sampling, refits and comparison carry the restrictions.
   Checkpoints include exclusions and reject domain callbacks. The
   [domain guide](docs/domains.md) covers diagnostics and limits.
-- The offline fit builder formats JSON intervals and a disk example.
+- The [fit builder](website/README.md) generates open exclusions and
+  Boolean functions from comparisons using your own predictor names.
+  It selects quadrature when either option is active.
 
 ## 1.1.0
 

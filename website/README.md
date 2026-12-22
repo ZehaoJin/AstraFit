@@ -21,13 +21,15 @@ The generated script passes explicit coefficient names and `strict_names=True`. 
 
 ### Restrict the predictor domain
 
-Under **Gaps & physical domain**, supply JSON such as
-`{"x_1": [[0.4, 0.6]], "x_2": [[null, -1], [1, 2]]}`.
-Use unique predictor keys. The optional disk example emits a fixed Python
-function for x_1, x_2 and x_3. Choose Quadrature. These cuts are intended
-for your own compatible data. The builder checks the input format and
-writes code without executing expressions or reading measurements.
-See the [domain guide](../docs/domains.md) for numerical checks.
+To reproduce the three rules in the animation, start with the notebook equation. Use data that follow these additional physical assumptions when you run the script.
+
+1. Under **Variables & limits**, keep the minimum and maximum of `x_3` at 0 and 1.
+2. Expand **Gaps & physical domain**. In **Excluded intervals**, enter `{"x_3": [[0.4, 0.6]]}`. This gap leaves both endpoints eligible. Put multiple intervals under a single key and use `null` for an unbounded end.
+3. In **Allowed region**, enter `x_2**2 + x_3**2 <= 1`. Check the generated `def allowed(x)` function and `domain=allowed` in the Python preview.
+
+For custom columns, use the predictor names shown in the table. Renaming a predictor updates both fields. Enter one comparison per line. Choose **All comparisons** for AND or **Any comparison** for OR. The resulting region always intersects the limits and exclusions. Use arithmetic, parentheses, numbers and `<`, `<=`, `>` or `>=`. For more complex logic, edit the generated function in Python following the [callback contract](../docs/domains.md#callback-contract).
+
+The builder selects quadrature while a gap or comparison is present. Clear both fields to restore the previous integration setting. Select **Fit diagnostics** and **Check integration** to inspect the fit when you run the script. The builder checks syntax only. It has no access to your data.
 
 ### Choose a compute device
 

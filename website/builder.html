@@ -35,13 +35,17 @@
         <div class="grid labels"><span>Name</span><span>Role</span><span>Error bars</span><span>Min</span><span>Max</span></div>
         <div id="variables"></div>
         <p class="note">Limits constrain true predictor values or bound coefficients. Leave a limit empty for no bound.</p>
-        <details id="physical-support" data-search="exclude open intervals domain predicate physical support">
+        <details id="physical-support" data-search="v1.2.0 exclude open intervals gaps custom Boolean domain predicate physical support true predictors">
           <summary>Gaps &amp; physical domain</summary>
+          <p class="note">All rules apply together in the original units. A noisy reading may be outside the allowed region. An exact value must satisfy every rule.</p>
           <div class="options">
-            <label class="full">Excluded intervals (JSON)<textarea id="exclude" spellcheck="false" rows="3" placeholder='{"x_1": [[0.4, 0.6]], "x_2": [[-2, -1], [1, 2]]}'></textarea></label>
-            <label class="full">Domain example<select id="domain"><option value="">Off</option><option value="disk">x_1² + x_2² ≤ 1 and x_3 &gt; 0</option></select></label>
+            <label class="full">Excluded intervals (JSON)<textarea id="exclude" spellcheck="false" rows="2" placeholder='{"x_3": [[0.4, 0.6]]}' aria-describedby="gapHelp"></textarea></label>
+            <p id="gapHelp" class="full note">The endpoints stay eligible. Use null for an unbounded end. List all gaps for a predictor under one name.</p>
+            <label class="full">Allowed region · one comparison per line<textarea id="domain" spellcheck="false" rows="3" maxlength="800" placeholder="x_2**2 + x_3**2 &lt;= 1" aria-describedby="domainHelp"></textarea></label>
+            <p id="domainHelp" class="full note">Use predictor names, numbers, parentheses and arithmetic. Compare with &lt;, &lt;=, &gt; or &gt;=. The builder generates a Boolean Python function without running it.</p>
+            <label id="combineLabel" class="full" hidden>Keep true values that satisfy<select id="combine"><option value="all">All comparisons (AND)</option><option value="any">Any comparison (OR)</option></select></label>
           </div>
-          <p class="note">Endpoints are allowed. Use null for an unbounded end. These rules intersect with the limits above. Choose Quadrature and use data consistent with the rules. The example generates a Python function for you to review. <a href="domains.html">Domain guide</a></p>
+          <p class="note">Gaps and Boolean rules select quadrature automatically. Check integration accuracy for narrow regions. <a href="domains.html#physical-support-for-true-predictors">Domain guide</a></p>
         </details>
         <details id="coefficient-options" data-search="initial values, fixed coefficients, priors, normal mean and SD">
           <summary>Coefficient settings</summary>
@@ -55,7 +59,7 @@
         <div class="options">
           <label class="full">CSV path<input id="path" placeholder="data.csv" spellcheck="false"></label>
           <label>Estimator<select id="estimator"><option value="map">MAP</option><option value="ml">Maximum likelihood</option></select></label>
-          <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="tangent">Tangent</option></select></label>
+          <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
           <label>Predictor population<select id="population"><option value="full">Full covariance</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed Gaussian mixture</option></select></label>
           <label>Cross-validation<select id="cv"><option value="">Off</option><option value="3">3 folds</option><option value="5">5 folds</option><option value="10">10 folds</option></select></label>
         </div>

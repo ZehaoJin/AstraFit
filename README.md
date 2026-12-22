@@ -7,7 +7,7 @@
 
 AstraFit is a general-purpose statistical toolkit for fitting and comparing **multivariable nonlinear** relations in the presence of **heterogeneous and asymmetric measurement uncertainties**, **intrinsic scatter** and **physical constraints** on latent quantities.
 
-https://github.com/user-attachments/assets/c060bca9-3a90-4cc1-8c5a-263dc55a7f1a
+https://github.com/user-attachments/assets/baf49bdf-b7c3-4cd9-9043-6eea4cc1721b
 
 ### Contents
 
@@ -106,7 +106,7 @@ result = af.fit(
 |---|---|
 | `constraints` | Restrict the **true predictor** to $0 \leq x_3 \leq 1$. A noisy measurement can fall outside that interval. |
 | `bounds` | Restrict the **coefficient** to $c \geq 0$ so the exponential cannot grow as $x_2^2$ increases. |
-| `integration="quadrature"` | Average the likelihood over plausible true inputs. The default `"tangent"` uses a local linear approximation. |
+| `integration="quadrature"` | Average the likelihood over plausible true inputs. The usual default, `"tangent"`, uses a local linear approximation. Gaps and Boolean domains select quadrature automatically. |
 
 AstraFit fits the coefficients and intrinsic scatter together. PyTorch computes the likelihood and gradients. The default estimator is maximum a posteriori (MAP). Set `estimator="ml"` for maximum likelihood.
 
@@ -114,32 +114,32 @@ Fits use the CPU by default. With an NVIDIA GPU and CUDA-enabled PyTorch, pass [
 
 ### Restrict true predictors
 
-Combine inclusive `constraints`, open gaps in `exclude` and a Boolean
-`domain` in original units. A true value of 0.4 or 0.6 is allowed by
-`exclude={"x_1": [(0.4, 0.6)]}`. An uncertain measurement of 0.5 stays
-in the likelihood. An exact one raises an error.
+**AstraFit v1.2.0** lets you combine three rules in the original units of your predictors. Each possible set of true values must satisfy every rule.
 
-For example, this specification also requires the first two predictors
-to lie inside a disk. Use it with data that obey these physical assumptions.
+| Rule | Example | Allowed true values |
+|---|---|---|
+| Inclusive limits or linear constraints | `constraints={"x_3": (0, 1)}` | $0 \leq x_3 \leq 1$ |
+| Open gaps | `exclude={"x_3": [(0.4, 0.6)]}` | $x_3 \leq 0.4$ or $x_3 \geq 0.6$ |
+| Boolean function | `domain=allowed` | $x_2^2 + x_3^2 \leq 1$ |
+
+With this gap, an uncertain reading of 0.5 stays in the fit. An exact value of 0.5 raises an error. The two endpoints remain eligible.
+
+The animation combines all three rules in this separate example. The notebook fit above uses only the first rule and a coefficient bound.
 
 ```python
-def physical_domain(x):
-    return (x["x_1"]**2 + x["x_2"]**2 <= 1) & (x["x_3"] > 0)
+def allowed(x):
+    return x["x_2"]**2 + x["x_3"]**2 <= 1
 
 restricted = af.Model(
-    "a + b*x_1 + x_2**2 + x_3",
+    equation,
     constraints={"x_3": (0, 1)},
-    exclude={"x_1": [(0.4, 0.6)], "x_2": [(-2, -1), (1, 2)]},
-    domain=physical_domain,
-    bounds={"b": (0, None)},
+    exclude={"x_3": [(0.4, 0.6)]},
+    domain=allowed,
+    bounds={"c": (0, None)},
 )
 ```
 
-See the [runnable example](examples/physical_domain.py) for a synthetic
-fit with gaps inside the disk. New restrictions select quadrature where
-needed. Use deterministic pointwise PyTorch predicates and check support,
-sample counts and sensitivity to integration settings in the
-[domain guide](docs/domains.md).
+Use the same keywords in `af.fit()` or generate the function in the [fit builder](website/README.md). It must return one Boolean per candidate point, on the same PyTorch device. For a complete fit with its own simulated data, run [physical_domain.py](examples/physical_domain.py). See the [domain guide](docs/domains.md#numerical-checks) for accuracy checks.
 
 ## Get Fitting Results
 
@@ -164,6 +164,7 @@ When scatter is small compared with measurement noise, the default lognormal pri
 | Result | Python |
 |---|---|
 | Convergence and warnings | `result.converged`, `result.diagnostics["warnings"]` |
+| Integration accuracy at the fitted parameters | `result.check_integration(samples=2048, seeds=(41, 73))` |
 | Coefficients and errors | `result.coefficients`, `result.parameter_errors` |
 | Intrinsic scatter and its error | `result.intrinsic_scatter`, `result.scatter_error` |
 | Standard errors and covariance | `result.standard_errors`, `result.covariance` |
@@ -222,7 +223,8 @@ fits.pareto_front("bic")
 - [API guide](docs/api.md) covers inputs, priors, fixed coefficients, linear constraints, predictions and ranking criteria.
 - [Statistical method](docs/method.md) explains the likelihood, numerical integration, uncertainty estimates and limitations.
 - [Quickstart](examples/quickstart.py) and [PySR workflow](examples/search.py) are runnable scripts. The [optional SRBH check](examples/check_srbh.py) requires a separate data release.
-- [Offline fit builder](website/README.md) generates Python code for your own equation and data.
+- [Offline fit builder](website/README.md) generates Python for your equation, exclusions and Boolean rules.
+- [Physical domains](docs/domains.md#physical-support-for-true-predictors) covers linear constraints, gaps, custom functions and numerical checks.
 
 <details>
 <summary>More guides and validation results</summary>
@@ -269,6 +271,7 @@ python -m pip install -e ".[plot,test]"
 python -m pytest -q
 python examples/quickstart.py
 python examples/search.py
+python examples/physical_domain.py
 ```
 
 </details>

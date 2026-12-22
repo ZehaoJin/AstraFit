@@ -33,11 +33,12 @@ function init() {
   source.setSelectionRange(expression.length,expression.length);
   el("path").value=file;
   el("integration").value=example?"quadrature":"tangent";
+  delete el("integration").dataset.previous;
   for(const [id,value] of Object.entries({
     estimator:"map",population:"full",cv:"",device:"cpu",deviceIndex:"",
     samples:"512",starts:"1",maxIter:"600",seed:"42",
     fixedScatter:"",outlierProb:"",outlierRatio:"",censoring:"",
-    exclude:"",domain:"",
+    exclude:"",domain:"",combine:"all",
     mixtureWeights:"",mixtureMeans:"",mixtureCovs:"",
     scatterPrior:"lognormal",scatterMedian:"0.4",scatterLogSD:"1",
     uncertainty:"off",level:"0.95",resamples:"500",chains:"4",draws:"1000",warmup:"500",intervalKind:""
@@ -223,6 +224,10 @@ function exclusionCode(predictors){
   try{data=JSON.parse(val("exclude"));}catch{throw Error("Enter excluded intervals as JSON.");}
   if(!data||Array.isArray(data)||typeof data!=="object")
     throw Error("Map predictor names to lists of excluded intervals.");
+  // In this format every JSON key belongs to the top-level predictor map.
+  const keys=val("exclude").match(/"(?:[^"\\]|\\.)*"\s*:/g)||[];
+  if(keys.length!==Object.keys(data).length)
+    throw Error("List all gaps for each predictor under a single key.");
   const entries=Object.entries(data).map(([name,pairs])=>{
     if(!predictors.includes(name)||!Array.isArray(pairs)||!pairs.length)
       throw Error("Supply a nonempty interval list for each selected predictor with gaps.");
@@ -236,15 +241,53 @@ function exclusionCode(predictors){
   });
   return entries.length?"{"+entries.join(", ")+"}":"";
 }
+// Only emit comparisons of validated arithmetic. No Python or JavaScript is evaluated.
+const domainLines=()=>val("domain").split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+const domainToken=/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z][A-Za-z0-9_]*|\*\*|[^\s]/g;
+function domainCode(predictors){
+  const clauses=domainLines().map((line,i)=>{
+    const parts=line.split(/(<=|>=|<|>)/);
+    const fail=msg=>{throw Error("Domain line "+(i+1)+". "+msg);};
+    if(parts.length!==3)fail("Enter one comparison using <, <=, > or >=.");
+    let hasPredictor=false;
+    function side(raw){
+      const expr=raw.trim();
+      try{formatExpression(expr,val("target"));}catch(err){fail(err.message);}
+      return expr.replace(domainToken,token=>{
+        if(numeric.test(token)||["+","-","*","/","(",")","**"].includes(token))return token;
+        if(token==="^")return "**";
+        if(!predictors.includes(token))fail("Use only predictor names and arithmetic. Check "+token+".");
+        hasPredictor=true;
+        return "x["+quote(token)+"]";
+      });
+    }
+    const comparison=side(parts[0])+" "+parts[1]+" "+side(parts[2]);
+    if(!hasPredictor)fail("Include a predictor in each comparison.");
+    return comparison;
+  });
+  if(clauses.length<2)return clauses[0]||"";
+  const op=val("combine")==="any"?" | ":" & ";
+  return clauses.map(s=>"("+s+")").join(op);
+}
+function syncIntegration(){
+  const active=!!val("domain")||!!val("exclude").replace(/^{\s*}$/,"");
+  const field=el("integration");
+  if(active){
+    field.dataset.previous??=field.value;
+    field.value="quadrature";
+  }else if(field.dataset.previous){
+    field.value=field.dataset.previous;
+    delete field.dataset.previous;
+  }
+  field.disabled=active;
+  el("forcedIntegration").hidden=!active;
+  el("combineLabel").hidden=domainLines().length<2;
+}
 function buildScript(){
   const response=val("target");
   const selected=selectedNames();
   const predictors=selected.filter(n=>rows.get(n).role==="predictor");
-  const gaps=exclusionCode(predictors), disk=val("domain")==="disk";
-  if(disk&&!["x_1","x_2","x_3"].every(k=>predictors.includes(k)))
-    throw Error("The example domain requires predictors x_1, x_2 and x_3.");
-  if((gaps||disk)&&val("integration")!=="quadrature")
-    throw Error("Select Quadrature for exclusions or a physical domain.");
+  const gaps=exclusionCode(predictors), domain=domainCode(predictors);
   const params=selected.filter(n=>rows.get(n).role==="coefficient");
   if(params.includes("intrinsic_scatter"))throw Error(reservedCoefficient);
   if(!val("path"))throw Error("Enter a CSV path in Fit options.");
@@ -294,7 +337,7 @@ function buildScript(){
   lines.push("import pandas as pd","import astrafit as af","","columns = [",...cols,"]");
   if(example)lines.push('path = Path("synthetic_data.csv")','if not path.exists():','    path = Path("examples") / path');
   lines.push("data = pd.read_csv("+(example?"path":quote(val("path")))+", usecols=columns)","",
-    ...(disk?["def physical_domain(x):",'    return (x["x_1"]**2 + x["x_2"]**2 <= 1) & (x["x_3"] > 0)',""]:[]),
+    ...(domain?["def allowed(x):","    return "+domain,""]:[]),
     "equation = "+quote(val("equation")),"result = af.fit(","    equation, data,",
     "    target="+quote(response)+",","    parameters=["+params.map(quote).join(", ")+"],");
   const extra=(k,v)=>lines.push("    "+k+"="+v+",");
@@ -312,7 +355,7 @@ function buildScript(){
   if(status)extra("censoring",quote(status));
   if(constraints.length)extra("constraints","{"+constraints.join(", ")+"}");
   if(gaps)extra("exclude",gaps);
-  if(disk)extra("domain","physical_domain");
+  if(domain)extra("domain","allowed");
   if(bounds.length)extra("bounds","{"+bounds.join(", ")+"}");
   extra("estimator",quote(val("estimator")));
   extra("integration",quote(val("integration")));
@@ -354,16 +397,17 @@ function buildScript(){
   return lines.join("\n").trimEnd()+"\n";
 }
 function highlight(code){
-  const token=/"(?:[^"\\]|\\.)*"|\b(?:import|as|None|True)\b|\b(?:pd|af|print|fit|read_csv|latex|summary)\b|\b\d+(?:\.\d+)?\b/g;
+  const token=/"(?:[^"\\]|\\.)*"|\b(?:import|as|None|True|def|return)\b|\b(?:pd|af|print|fit|read_csv|latex|summary|allowed)\b|\b\d+(?:\.\d+)?\b/g;
   return code.trimEnd().split("\n").map(line=>{
     const text=escapeHtml(line).replace(token,t=>{
-      const cls=t[0]==='"'?"string":/^\d/.test(t)?"number":/^(import|as|None|True)$/.test(t)?"keyword":"fn";
+      const cls=t[0]==='"'?"string":/^\d/.test(t)?"number":/^(import|as|None|True|def|return)$/.test(t)?"keyword":"fn";
       return '<span class="'+cls+'">'+t+'</span>';
     });
     return '<span class="line">'+(text||" ")+'</span>';
   }).join("\n");
 }
 function generate(){
+  syncIntegration();
   try{
     if(!parsed)throw Error("Complete the equation to generate Python code.");
     output=buildScript();
@@ -431,6 +475,12 @@ function add(){
     if(!parsed||!selectedNames().includes(renameFrom)){el("hint").textContent="The equation changed. Select the name again.";return;}
     if(n!==renameFrom&&selectedNames().includes(n)){el("hint").textContent="That name is already in the equation.";return;}
     const row=rows.get(renameFrom);
+    if(row.role==="predictor"&&n!==renameFrom){
+      el("domain").value=el("domain").value.replace(domainToken,t=>t===renameFrom?n:t);
+      // Keep incomplete JSON editable and flag a stale key in the validation message.
+      el("exclude").value=el("exclude").value.replace(/"([A-Za-z][A-Za-z0-9_]*)"(?=\s*:)/g,
+        (token,name)=>name===renameFrom?quote(n):token);
+    }
     rows.delete(renameFrom);rows.set(n,row);
     if(row.role==="response") el("target").value=n;
     else source.value=source.value.replace(/[A-Za-z][A-Za-z0-9_]*/g,token=>token===renameFrom?n:token);

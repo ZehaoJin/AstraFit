@@ -5,6 +5,20 @@
 All three controls intersect. Give limits in the same units as the data.
 Use `bounds` separately to constrain fitted coefficients.
 
+| Physical rule | Python | [Fit builder](../website/README.md) |
+|---|---|---|
+| Keep $0 \le x_3 \le 1$ | `constraints={"x_3": (0, 1)}` | Enter 0 and 1 under **Min** and **Max** for `x_3`. |
+| Remove $0.4 < x_3 < 0.6$ | `exclude={"x_3": [(0.4, 0.6)]}` | Enter `{"x_3": [[0.4, 0.6]]}` in **Excluded intervals**. |
+| Keep points in a disk | `domain=allowed` | Enter `x_2**2 + x_3**2 <= 1` in **Allowed region**. |
+
+The last two fields are under **Gaps & physical domain**. The builder turns
+each comparison into a pointwise PyTorch expression. Combine lines with AND
+or OR. For example, AND combines `radius > 0` and `radius <= height` as
+`(x["radius"] > 0) & (x["radius"] <= x["height"])`. The builder never
+runs the function. You can also supply your own Python callback.
+
+### Choosing a rule
+
 1. Use `constraints={"x_3": (0, 1)}` for closed intervals or
    `af.Bound`, `af.LowerBound` and `af.UpperBound` for linear contrasts.
 2. Use `exclude={"x_1": [(0.4, 0.6)], "x_2": [(-2, -1), (1, 2)]}`
@@ -90,7 +104,7 @@ callbacks. See [equation comparison](comparison.md).
   islands can be missed even with high effective counts. No finite grid
   establishes support for every possible population.
 
-A posterior mean can be inside a gap. Use `predictions.true_mean` for the
+A posterior mean can be inside a gap. Use `result.predictions["true_mean"]` for the
 mean signal. Plugging `latent_means` into the equation can be undefined.
 The [method](method.md) explains normalization and numerical integration.
 

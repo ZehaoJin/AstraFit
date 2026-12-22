@@ -69,15 +69,16 @@ unfitted specification. `model.fit(data, errors=None, **options)` returns a
   `af.LowerBound(weights, limit)` and `af.UpperBound(weights, limit)`
   are convenience constructors. Combine opposite bounds into one interval.
   Active contrasts must be linearly independent after conditioning on exact
-  coordinates. Bounds apply to true predictors, including measured values
-  inconsistent with a bound if their error allows the required correction.
+  coordinates. A noisy reading may lie outside these limits. An exact
+  value must be compatible with the constraints.
 - `exclude={"x": [(None, -1), (0.4, 0.6)]}` removes open intervals in
   physical predictor units. Endpoints remain eligible. The same mapping
   works on a model, a fit or an equation library.
 - `domain=physical_domain` takes a trusted function on a dictionary of
   predictor tensors and returns a Boolean tensor with the same shape and
   device as one predictor. Use only equation predictors and fixed constants.
-  See [physical domains](domains.md) for examples, restrictions and diagnostics.
+  All three rules intersect. The [domain guide](domains.md) shows
+  how to enter them in the [fit builder](../website/README.md) or in Python.
 - `priors={"a": (mean, sd)}` specifies a normal prior, truncated and
   normalized automatically for coefficient bounds. A custom
   `af.Prior(logpdf)` receives a scalar torch tensor in original units.
@@ -183,6 +184,9 @@ for what the timings include.
 - `diagnostics` includes the solver message, scaled gradient, iteration count,
   boundary and curvature diagnostics, coefficient Jacobian rank at fitted
   latent means or supported anchors, tangent discrepancy, integration sample count and warnings.
+  For restricted fits, inspect `support_strata`, `min_log_allowed_mass`,
+  `min_effective_samples` and `min_population_effective_samples` when available.
+  See [numerical checks](domains.md#numerical-checks) for how to interpret these values.
 
 ### LaTeX equations
 

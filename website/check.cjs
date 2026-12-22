@@ -26,12 +26,37 @@ function copy(id){assert.equal(el(id).disabled,false);el(id).onclick();return cl
 function script(){const code=copy("copy");scripts.push(code);return code;}
 assert.match(script(),/constraints=\{"x_3": \(0, 1\)\}/);
 assert.match(script(),/strict_names=True/);
-el("domain").value="disk";el("exclude").value='{"x_1":[[0.4,0.6]],"x_2":[[null,-1],[1,2]]}';
+el("integration").value="tangent";
+el("domain").value="x_2**2 + x_3**2 <= 1";el("exclude").value='{"x_3":[[0.4,0.6]]}';
 run("generate()");
-assert.match(script(),/def physical_domain\(x\):/);
-assert.match(script(),/domain=physical_domain,/);
+assert.ok(script().includes('def allowed(x):\n    return x["x_2"]**2 + x["x_3"]**2 <= 1'));
+assert.match(script(),/domain=allowed,/);
+assert.match(script(),/integration="quadrature"/);
+assert.equal(el("integration").disabled,true);
+assert.equal(el("combineLabel").hidden,true);
+rename("x_3","fraction");
+assert.ok(script().includes('x["fraction"]**2 <= 1'));
+assert.ok(script().includes('exclude={"fraction": [(0.4, 0.6)]}'));
+el("domain").value="fraction > 1e-3\n(x_1 + x_2)^2 < 1";
+run("generate()");
+assert.equal(el("combineLabel").hidden,false);
+assert.ok(script().includes('(x["fraction"] > 1e-3) & ((x["x_1"] + x["x_2"])**2 < 1)'));
+el("combine").value="any";el("device").value="cuda";run("generate()");
+assert.ok(script().includes(') | ('));
+assert.match(script(),/device="cuda"/);
+for(const expr of ["a > 0","y < 2","1 < 2","x_1 < x_2 < 5","x_1 >= ","x_1 < foo()","sin(x_1) > 0",'x_1 > 0; quit()', 'x_1 < x_3']){
+  el("domain").value=expr;run("generate()");assert.equal(el("copy").disabled,true,expr);
+}
+el("domain").value="";run("generate()");
+assert.equal(el("integration").disabled,true);
+el("exclude").value="";run("generate()");
+assert.match(script(),/integration="tangent"/);
+assert.equal(el("integration").disabled,false);
+run("init()");
+el("exclude").value='{"x_1":[[0.4,0.6]],"x_2":[[null,-1],[1,2]]}';
+run("generate()");
 assert.match(script(),/exclude=\{"x_1": \[\(0.4, 0.6\)\], "x_2": \[\(None, -1\), \(1, 2\)\]\}/);
-for(const value of ['{"x_1":[[2,1]]}','{"y":[[0,1]]}','{"a":[[1,2]]}','{"x_2":[["code()",1]]}',"not JSON"]){
+for(const value of ['{"x_1":[[2,1]]}','{"x_1":[[0,1]],"x_1":[[2,3]]}','{"y":[[0,1]]}','{"a":[[1,2]]}','{"x_2":[["code()",1]]}',"not JSON"]){
   el("exclude").value=value;run("generate()");assert.equal(el("copy").disabled,true);
 }
 run("init()");
