@@ -41,7 +41,7 @@ function init() {
     exclude:"",domain:"",combine:"all",
     mixtureWeights:"",mixtureMeans:"",mixtureCovs:"",
     scatterPrior:"lognormal",scatterMedian:"0.4",scatterLogSD:"1",
-    uncertainty:"off",level:"0.95",resamples:"500",chains:"4",draws:"1000",warmup:"500",intervalKind:""
+    uncertainty:"off",level:"0.95",resamples:"500",chains:"4",draws:"1000",warmup:"500",sampler:"blocked",intervalKind:""
   }))el(id).value=value;
   for(const input of document.querySelectorAll(".checks input"))
     input.checked=["summary","prefit","statistics"].includes(input.id);
@@ -104,9 +104,10 @@ function syncOptions(){
   const mode=val("uncertainty");
   el("levelLabel").hidden=el("predictionLabel").hidden=mode==="off";
   el("resamplesLabel").hidden=mode!=="bootstrap";
-  for(const id of ["chainsLabel","drawsLabel","warmupLabel"])el(id).hidden=mode!=="posterior";
+  for(const id of ["chainsLabel","drawsLabel","warmupLabel","samplerLabel"])el(id).hidden=mode!=="posterior";
   el("intervalHelp").textContent=mode==="posterior"
-    ?"Check chain diagnostics before reporting credible intervals. The script withholds intervals when convergence checks fail."
+    ?(val("sampler")==="blocked"&&!fixed?"Each step updates free scatter separately at the cost of another posterior evaluation. ":"")+
+      "Check R-hat and effective sample sizes, including the scatter tails. The script withholds intervals when convergence checks fail."
     :mode==="bootstrap"?"Resample complete rows and refit. Check how many refits failed or reached a boundary before using percentile intervals."
     :map?"Choose a resampling method to propagate parameter uncertainty. Both methods require a converged fit and can take time."
     :"Bootstrap is available for maximum likelihood. Joint posterior sampling requires MAP.";
@@ -198,8 +199,11 @@ function addIntervals(lines,seed,response,free){
     if(!free)throw Error("Posterior sampling requires at least one free parameter.");
     const chains=count("chains","Chains",2),draws=count("draws","Draws",8);
     const warmup=count("warmup","Warmup",0);
+    const sampler=val("sampler");
+    if(!["blocked","mixed","random_walk"].includes(sampler))throw Error("Choose a posterior sampler.");
     lines.push("draws = result.sample_posterior(",
-      "    draws="+draws+", warmup="+warmup+", chains="+chains+", seed="+seed+",",")");
+      "    draws="+draws+", warmup="+warmup+", chains="+chains+", seed="+seed+",",
+      "    sampler="+quote(sampler)+",",")");
   }else{
     const refits=count("resamples","Bootstrap refits",2);
     lines.push("draws = result.bootstrap(n_resamples="+refits+", seed="+seed+")");

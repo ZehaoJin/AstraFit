@@ -487,8 +487,8 @@ class FitResult:
 
         return bootstrap(self, n_resamples, seed=seed)
 
-    def sample_posterior(self, draws=1000, *, warmup=500, chains=4, seed=42, sampler="mixed"):
-        """Draw from a MAP fit using mixed Metropolis or the legacy 'random_walk' kernel."""
+    def sample_posterior(self, draws=1000, *, warmup=500, chains=4, seed=42, sampler="blocked"):
+        """Sample from a MAP fit. The default adds a separate update for free scatter."""
         from .sampling import sample_posterior
 
         return sample_posterior(self, draws, warmup=warmup, chains=chains, seed=seed, sampler=sampler)

@@ -323,7 +323,9 @@ among them. Extra starts cannot guarantee a global optimum. Review
   calculation. Use `sensitivity` to compare refits with different grids.
 - `result.bootstrap(500, seed=42)` and `result.sample_posterior(1000, warmup=500, chains=4, seed=42)`
   return `af.Draws`. Review `diagnostics` before interpreting `intervals()`
-  or `predictive_interval(new, errors=...)`. See the [sampling guide](sampling.md).
+  or `predictive_interval(new, errors=...)`. Posterior sampling accepts
+  `sampler="blocked"` (default), `"mixed"` or `"random_walk"`.
+  See the [sampling guide](sampling.md).
 
 ## Observational extensions
 

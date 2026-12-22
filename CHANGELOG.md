@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.2
+
+- Improve exploration of small intrinsic scatter. The new default
+  `sampler="blocked"` follows each joint move with a separate Metropolis
+  update when scatter is free. This costs an additional target evaluation
+  per iteration plus a one-time proposal setup. Seeded draws change.
+- Use `sampler="mixed"` to replay v1.2.1 or `sampler="random_walk"` for
+  older chains. The fit builder and extended benchmark expose all three.
+  The joint acceptance check remains unchanged. Per-chain move counts now
+  include separate scatter attempts and accepts.
+- Test lower-tail probabilities and joint moments against independent
+  integration on data with noisy predictors and weak scatter.
+
 ## 1.2.1
 
 - Improve mixing for joint posterior draws with noisy predictors and free

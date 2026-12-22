@@ -334,7 +334,56 @@ def _refresh_proposal(history):
     return np.zeros(d), np.eye(d), np.eye(d)
 
 
-def _chain(problem, center, root, draws, warmup, rng, *, mixed):
+def _scatter_proposal(problem, center, root):
+    """A fixed histogram proposal on the entire bounded log-scatter axis.
+
+    Evaluate a slice through the MAP once per fit. This slice only guides
+    proposals. The acceptance ratio uses the target at the live coefficients
+    and population parameters, even in the far tails of the proposal.
+    """
+    j = problem.k - 1
+    low, high = problem.low[j], problem.high[j]
+    # Resolve narrow peaks near the mode, with coarser bins in the tails.
+    scale = np.clip(np.linalg.norm(root[j]), 1e-8, 1.0)
+    count = int(np.ceil(np.log1p((high - low) / (2.5 * scale)) / 0.08))
+    offsets = 2.5 * scale * np.expm1(0.08 * np.arange(count))
+    grid = center[j] + np.r_[-offsets[:0:-1], offsets]
+    edges = np.r_[low, grid[(grid > low) & (grid < high)], high]
+    widths = np.diff(edges)
+    z = center.copy()
+    scores = np.empty_like(widths)
+    for i, mid in enumerate(edges[:-1] + 0.5 * widths):
+        z[j] = mid
+        scores[i] = _log_density(problem, z)
+    # Mix with a uniform proposal so even zero-density bin midpoints
+    # (e.g. a custom prior's support gap) cannot remove reachable states.
+    masses = widths / (high - low)
+    peak = np.max(scores)
+    if np.isfinite(peak):
+        weights = widths * np.exp(scores - peak)
+        masses = 0.97 * (weights / weights.sum()) + 0.03 * masses
+    cdf = np.cumsum(masses)
+    cdf[-1] = 1.0
+    axis = np.linalg.solve(root, np.eye(len(center))[j])
+    return j, edges, cdf, np.log(masses / widths), axis
+
+
+def _scatter_step(problem, point, current, white, proposal, rng):
+    """Independence Metropolis within Gibbs, changing only log scatter."""
+    j, edges, cdf, log_q, axis = proposal
+    old = min(len(cdf) - 1, np.searchsorted(edges, point[j], side="right") - 1)
+    new = np.searchsorted(cdf, rng.random(), side="right")
+    trial = point.copy()
+    trial[j] = rng.uniform(edges[new], edges[new + 1])
+    # Use the actual point's bin if rounding landed exactly on an edge.
+    new = min(len(cdf) - 1, np.searchsorted(edges, trial[j], side="right") - 1)
+    logp = _log_density(problem, trial)
+    if np.log1p(-rng.random()) < logp - current + log_q[old] - log_q[new]:
+        return trial, logp, white + axis * (trial[j] - point[j]), True
+    return point, current, white, False
+
+
+def _chain(problem, center, root, draws, warmup, rng, *, mixed, scatter=None):
     d = len(center)
     point, current = center, _log_density(problem, center)
     white = np.zeros(d)
@@ -350,7 +399,7 @@ def _chain(problem, center, root, draws, warmup, rng, *, mixed):
     target = 0.44 if d == 1 else 0.234
     retained = np.empty((draws, d))
     accepted = local_steps = 0
-    global_draws = global_accepts = 0
+    global_draws = global_accepts = scatter_accepts = 0
     refresh = warmup // 2 if mixed and warmup >= max(200, 30 * d) else 0
     history = np.empty((refresh, d))
     location, factor, inverse = np.zeros(d), np.eye(d), np.eye(d)
@@ -375,6 +424,11 @@ def _chain(problem, center, root, draws, warmup, rng, *, mixed):
         accept = np.log1p(-rng.random()) < logp - current + correction
         if accept:
             point, current, white = trial, logp, proposed
+        if scatter is not None:
+            point, current, white, moved = _scatter_step(
+                problem, point, current, white, scatter, rng
+            )
+            scatter_accepts += int(i >= warmup and moved)
         if i < warmup:
             if i < refresh:
                 history[i] = white
@@ -390,6 +444,7 @@ def _chain(problem, center, root, draws, warmup, rng, *, mixed):
         independence_proposed=global_draws, independence_accepted=global_accepts,
         local_proposed=draws - global_draws, local_accepted=accepted - global_accepts,
         proposal_refresh=refresh,
+        scatter_proposed=draws if scatter is not None else 0, scatter_accepted=scatter_accepts,
     )
     return retained, accepted / draws, scale, counts
 
@@ -426,12 +481,12 @@ def _diagnose(values):
     return max(rhat, folded), bulk, tail
 
 
-def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampler="mixed"):
+def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampler="blocked"):
     """Sample all free parameters with independent preconditioned Metropolis chains."""
     for value, name, minimum in [(chains, "chains", 2), (warmup, "warmup", 0), (draws, "draws", 8)]:
         _count(value, name, minimum)
-    if sampler not in ("mixed", "random_walk"):
-        raise ValueError("sampler must be 'mixed' or 'random_walk'")
+    if sampler not in ("blocked", "mixed", "random_walk"):
+        raise ValueError("sampler must be 'blocked', 'mixed' or 'random_walk'")
     if result.estimator != "map" or not result.converged:
         raise ValueError("Posterior sampling requires a converged MAP fit")
     m = result._engine
@@ -441,11 +496,14 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampl
     if not np.isfinite(_log_density(problem, result.coordinates)):
         raise ValueError("Nonfinite initial posterior density")
     root = _proposal(result, problem)
+    scatter = None
+    if sampler == "blocked" and problem.fit_scatter:
+        scatter = _scatter_proposal(problem, result.coordinates, root)
     states, rates, scales, moves = [], [], [], []
     for stream in np.random.SeedSequence(seed).spawn(chains):
         chain, rate, scale, counts = _chain(
             problem, result.coordinates, root, draws, warmup, np.random.default_rng(stream),
-            mixed=sampler == "mixed",
+            mixed=sampler != "random_walk", scatter=scatter,
         )
         # Transfer the retained draws once per chain, leaving the proposal
         # generator and acceptance test on the host for reproducible seeding.

@@ -110,7 +110,7 @@
           <label class="full"><input type="checkbox" id="sensitivity">Compare scatter priors at the same median</label>
         </div>
       </section>
-      <section id="intervals" data-search="bootstrap posterior MCMC sample_posterior credible predictive intervals diagnostics">
+      <section id="intervals" data-search="bootstrap posterior MCMC sample_posterior credible predictive intervals diagnostics blocked sampler intrinsic scatter">
         <div class="between"><h2>Uncertainty intervals</h2><a href="sampling.html">Sampling guide</a></div>
         <div class="options">
           <label>Method<select id="uncertainty"><option value="off">Local errors only</option><option value="bootstrap">Pairs bootstrap</option><option id="posteriorChoice" value="posterior">Joint posterior</option></select></label>
@@ -119,6 +119,7 @@
           <label id="chainsLabel" hidden>Chains<input id="chains" value="4" inputmode="numeric"></label>
           <label id="drawsLabel" hidden>Retained draws per chain<input id="draws" value="1000" inputmode="numeric"></label>
           <label id="warmupLabel" hidden>Warmup per chain<input id="warmup" value="500" inputmode="numeric"></label>
+          <label id="samplerLabel" class="full" hidden>Posterior sampler<select id="sampler"><option value="blocked">Blocked · separate scatter update (default)</option><option value="mixed">Mixed · reproduce v1.2.1</option><option value="random_walk">Random walk · reproduce earlier chains</option></select></label>
           <label id="predictionLabel" class="full" hidden>Predictive intervals at the supplied inputs<select id="intervalKind"><option value="">Off</option><option value="signal">Mean signal</option><option value="true">True response with intrinsic scatter</option><option value="measured">Measured response with scatter and noise</option></select></label>
         </div>
         <p class="note" id="intervalHelp" aria-live="polite"></p>

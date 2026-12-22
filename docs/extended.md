@@ -5,6 +5,9 @@ root. The short run exercises two datasets, with intentionally short
 chains and only ten bootstrap resamples. Use the full run for the
 [recorded results](../benchmarks/extended.json). The archived runs used the
 original random walk. To reproduce that kernel, add `--sampler random_walk`.
+The v1.2.2 default is `--sampler blocked`. For the v1.2.1 kernel use
+`--sampler mixed`. Compare wall time as well as iteration counts because
+the blocked sampler evaluates the target again when scatter is free.
 For a fresh full run, `--require-diagnostics` makes any posterior diagnostic
 warning fail the command after saving the report. Short runs deliberately
 use too few draws to assess convergence.

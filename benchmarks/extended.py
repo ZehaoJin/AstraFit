@@ -137,7 +137,7 @@ def interval_summary(records):
     )
 
 
-def run(full=False, *, progress=False, scatter_prior=None, sampler="mixed"):
+def run(full=False, *, progress=False, scatter_prior=None, sampler="blocked"):
     count = 20 if full else 2
     options = dict(chains=4, draws=3000 if full else 100, warmup=1000 if full else 50, sampler=sampler)
     resamples = 200 if full else 10
@@ -187,7 +187,7 @@ def run(full=False, *, progress=False, scatter_prior=None, sampler="mixed"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full", action="store_true")
-    parser.add_argument("--sampler", choices=("mixed", "random_walk"), default="mixed")
+    parser.add_argument("--sampler", choices=("blocked", "mixed", "random_walk"), default="blocked")
     parser.add_argument("--require-diagnostics", action="store_true",
                         help="Fail when any posterior dataset has a diagnostic warning.")
     parser.add_argument("--scatter-prior", choices=("half_cauchy", "lognormal"))

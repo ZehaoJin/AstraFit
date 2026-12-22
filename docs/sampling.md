@@ -69,7 +69,10 @@ Jacobian once. The sampler uses the inverse local Hessian when positive
 definite, otherwise a diagonal estimate from one-coordinate density drops.
 Chains jitter the starting point independently.
 
-From v1.2.1, `sampler="mixed"` selects an independent multivariate Student-t
+In v1.2.2 the default `sampler="blocked"` takes a joint step followed by
+a separate update of free log scatter. This can help when small scatter
+is plausible but hard to reach by moving every parameter simultaneously.
+The joint step selects an independent multivariate Student-t
 proposal with seven degrees of freedom on 70% of steps and a local Gaussian
 random walk otherwise. The independent step includes the ratio of proposal
 densities at the current and proposed points. It starts centered on the MAP.
@@ -78,11 +81,24 @@ updates the location and shape once, halfway through warmup, using a
 regularized estimate from that chain. The local scale adapts during warmup.
 All proposal parameters are fixed before keeping draws. Inspect
 `post.diagnostics["moves"]` for proposed and accepted counts by chain and
-move type. The aggregate acceptance warning still applies. Check diagnostics
+move type. The acceptance warning still applies to the joint step. Check diagnostics
 even for long chains, especially near boundaries or with multiple modes.
 
-To replay the pre-1.2.1 kernel and seeded sequence in the same environment,
-pass `sampler="random_walk"`. The new default changes seeded draws.
+For the scatter step, AstraFit tabulates the posterior along log scatter
+with the remaining parameters fixed at the MAP. It uses bins that widen
+away from the mode, with probabilities proportional to bin width times
+midpoint density. A 3% uniform component covers the full numerical range.
+The table guides proposals only. With the current coefficients and population
+parameters, the acceptance test evaluates the full target and multiplies
+the target ratio by the old-to-new proposal **density** ratio. There is no
+second change-of-variables correction. Proposals are continuous inside bins.
+This costs a one-time setup and one extra target evaluation per iteration.
+Inspect `scatter_proposed` and `scatter_accepted` in the per-chain move
+counts. These counts exclude warmup. Fixed scatter skips the extra step.
+
+For seeded replay in the same environment, choose `sampler="mixed"` for
+the v1.2.1 joint transition alone or `sampler="random_walk"` for the
+pre-1.2.1 kernel. The new default changes seeded draws when scatter is free.
 Proposals outside the fitted bounds or with
 nonfinite density are rejected. The integrated likelihood retains the
 fit's tangent approximation or fixed quadrature grid. Check integration
