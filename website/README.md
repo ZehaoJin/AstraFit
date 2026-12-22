@@ -17,7 +17,11 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 3. Check the response, predictor and coefficient roles. Choose error formats, predictor constraints, coefficient bounds, and fit options. The CSV path is part of the generated script. Set it relative to the directory where you will run Python.
 4. **Copy raw** copies the right-hand side without quotes. **Copy LaTeX** copies the mean equation with the response and equals sign, without math delimiters. **Copy code** copies a Python script.
 
-The generated script passes explicit coefficient names and `strict_names=True`. AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. The notebook preset looks for `synthetic_data.csv` in the current working directory and then in `examples/`. Running a generated script requires AstraFit 1.0.0. Install the plot extra for residual plots.
+The generated script passes explicit coefficient names and `strict_names=True`. AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. The notebook preset looks for `synthetic_data.csv` in the current working directory and then in `examples/`. Install AstraFit 1.1.0 to use all builder options. Install the plot extra for residual plots.
+
+### Choose a compute device
+
+Open **Device, optimization &amp; integration**. The default CPU setting leaves the device argument out of the script. Choose **NVIDIA CUDA** to add `device="cuda"` for the current GPU. For a specific GPU, enter its zero-based index among the devices visible to PyTorch. For example, entering 0 adds `device="cuda:0"`. CUDA requires a compatible NVIDIA driver and a CUDA-enabled PyTorch installation. The builder does not inspect your hardware. AstraFit checks availability when the script runs and raises an error if the selected device is unavailable.
 
 ### Choose a scatter prior
 
@@ -31,7 +35,7 @@ Select **Compare scatter priors at the same median** to refit with lognormal SDs
 |---|---|
 | **Coefficient settings** | Set starting values, fixed values, or normal MAP priors. Fixed coefficients cannot also have starts, bounds or priors. |
 | **Predictor population** | Fit a Gaussian with full or diagonal covariance, or enter [fixed mixture](../docs/observation.md) weights, means and covariances as JSON arrays. Verify the displayed order of noisy predictors against the calibration. |
-| **Optimization &amp; integration** | Set optimizer starts, iteration limit, prefit, comparison scores, random seed and Sobol samples. Cross-validation uses its own default seed. |
+| **Device, optimization &amp; integration** | Choose CPU or NVIDIA CUDA. Set optimizer starts, iteration limit, prefit, comparison scores, random seed and Sobol samples. Cross-validation uses its own default seed. |
 | **Outliers &amp; response limits** | Specify both an outlier probability in (0, 1) and a width ratio greater than one for robust scatter. The censoring column accepts `detected`, `upper` and `lower`. Limits need symmetric response errors. Each training split needs a detection. |
 | **Uncertainty intervals** | Choose a pairs bootstrap or joint posterior sampling. The script prints diagnostics and withholds posterior intervals when convergence checks fail. Predictive intervals simulate new responses at the supplied predictor measurements before censoring. See the [sampling guide](../docs/sampling.md). |
 | **Include in the script** | Request summaries, LaTeX, fit statistics, fitted predictions, diagnostics, latent predictor estimates, an integration check and a residual plot. |

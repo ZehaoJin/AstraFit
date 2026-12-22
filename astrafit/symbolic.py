@@ -79,13 +79,18 @@ def _tree_value(root, inputs, x):
     """Evaluate validated arithmetic directly, propagating invalid intermediates."""
     invalid = None
 
+    def scalar(value):
+        # Fill directly on the input device. new_tensor(value) would stage
+        # every numeric literal and fixed coefficient via host memory on CUDA.
+        return x.new_full((), float(value))
+
     def visit(node):
         nonlocal invalid
         if isinstance(node, ast.Name):
             v = inputs[node.id]
-            return v if torch.is_tensor(v) else x.new_tensor(v)
+            return v if torch.is_tensor(v) else scalar(v)
         if isinstance(node, ast.Constant):
-            return x.new_tensor(float(node.value))
+            return scalar(node.value)
         if isinstance(node, ast.UnaryOp):
             arg = visit(node.operand)
             return -arg if isinstance(node.op, ast.USub) else arg

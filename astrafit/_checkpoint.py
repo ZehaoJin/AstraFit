@@ -114,7 +114,7 @@ def restore(path, spec, prepared):
             raise ValueError("checksum or run ID mismatch")
         model = Regression(*prepared)
         problem = Problem(model)
-        z = tensor(state.pop("z"))
+        z = tensor(state.pop("z"), device=model.device)
         if z.shape != (problem.size,) or not torch.isfinite(z).all():
             raise ValueError("invalid parameter vector")
         for name, size in (("hessian", problem.size), ("covariance", problem.k)):

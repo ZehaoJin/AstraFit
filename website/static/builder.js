@@ -34,7 +34,8 @@ function init() {
   el("path").value=file;
   el("integration").value=example?"quadrature":"tangent";
   for(const [id,value] of Object.entries({
-    estimator:"map",population:"full",cv:"",samples:"512",starts:"1",maxIter:"600",seed:"42",
+    estimator:"map",population:"full",cv:"",device:"cpu",deviceIndex:"",
+    samples:"512",starts:"1",maxIter:"600",seed:"42",
     fixedScatter:"",outlierProb:"",outlierRatio:"",censoring:"",
     mixtureWeights:"",mixtureMeans:"",mixtureCovs:"",
     scatterPrior:"lognormal",scatterMedian:"0.4",scatterLogSD:"1",
@@ -86,6 +87,8 @@ function syncOptions(){
   const map=val("estimator")==="map",fixed=!!val("fixedScatter");
   const prior=map&&!fixed,half=val("scatterPrior")==="half_cauchy";
   el("mixtureFields").hidden=val("population")!=="mixture";
+  el("deviceLabel").classList.toggle("full",val("device")!=="cuda");
+  el("deviceIndexLabel").hidden=el("cudaHelp").hidden=val("device")!=="cuda";
   for(const id of ["priorLabel","medianLabel","priorChecks"])el(id).hidden=!prior;
   el("logSDLabel").hidden=!prior||half;
   el("scaleTitle").textContent=half?"Scale (prior median)":"Prior median";
@@ -287,6 +290,12 @@ function buildScript(){
   extra("integration",quote(val("integration")));
   if(val("integration")==="quadrature"||val("samples")!=="512")extra("samples",val("samples"));
   extra("population",population);
+  if(val("device")==="cuda"){
+    const index=val("deviceIndex");
+    if(index&&(!/^(?:0|[1-9]\d*)$/.test(index)||Number(index)>127))
+      throw Error("Enter a GPU index from 0 to 127 without leading zeros, or leave it blank.");
+    extra("device",quote(index?"cuda:"+index:"cuda"));
+  }
   const starts=count("starts","Starting points",1),steps=count("maxIter","Iteration limit",1);
   const seed=count("seed","Random seed",0);
   if(starts!==1)extra("starts",starts);

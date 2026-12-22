@@ -9,7 +9,7 @@ from scipy.optimize import minimize, least_squares
 from scipy.special import betaln, log_ndtr
 import torch
 
-from .data import tensor
+from .data import resolve_device, tensor
 from .engine import InvalidTangent
 from .population import GaussianMixture
 from .integration import LOG2PI, normal_logpdf
@@ -64,8 +64,10 @@ class Options:
     starts: int = 1
     prefit: bool = True
     statistics: bool = True
+    device: str = "cpu"
 
     def __post_init__(self):
+        self.device = str(resolve_device(self.device))
         if not isinstance(self.starts, int) or self.starts < 1:
             raise ValueError("starts must be a positive integer")
         if self.fixed_scatter is not None:
@@ -112,7 +114,7 @@ class Options:
 
 def regular_logdet(H):
     """Return log determinant after diagonal equilibration, rejecting saddles."""
-    H = ((H + H.T) / 2).detach().numpy()
+    H = ((H + H.T) / 2).detach().cpu().numpy()
     diag = H.diagonal()
     if not np.isfinite(H).all() or np.any(diag <= 0):
         raise ValueError("nonpositive information")
@@ -153,10 +155,17 @@ class Problem:
         self.d = d = m.d if isinstance(o.population, str) else 0
         self.nc = d * (d - 1) // 2 if o.population == "full" else 0
         self.size = k + 2 * d + self.nc
-        self.ij = tuple(torch.tril_indices(d, d, -1))
+        self.ij = tuple(torch.tril_indices(d, d, -1, device=m.device))
         self.low = np.full(self.size, -np.inf)
         self.high = np.full(self.size, np.inf)
         self.penalties = []
+        # Constants are reused in every objective evaluation, including MCMC.
+        if self.fit_scatter and o.scatter_prior in (None, "lognormal"):
+            self.scatter_variance = tensor(o.scatter_log_sd**2, device=m.device)
+        if not host and o.fixed_scatter is not None:
+            self.fixed_scatter = tensor(o.fixed_scatter, device=m.device)
+        if d:
+            self.unit_variance = m.y.new_ones(())
         if k:
             for i, name in enumerate(self.free):
                 lo, hi = o.bounds.get(name, (None, None))
@@ -172,9 +181,9 @@ class Problem:
                     center, sd = prior
                     if not np.isfinite([center, sd]).all() or sd <= 0:
                         raise ValueError(f"Invalid prior for {name}")
-                    self.penalties.append(
-                        (center, sd, _normalizer((lo - center) / sd, (hi - center) / sd))
-                    )
+                    variance = tensor(sd**2, device=m.device)
+                    normalizer = _normalizer((lo - center) / sd, (hi - center) / sd)
+                    self.penalties.append((center, variance, normalizer))
         if self.fit_scatter:
             # Finite numerical range. A solution on a limit is flagged.
             self.low[k - 1] = math.log(o.scatter_median) - 25
@@ -211,9 +220,10 @@ class Problem:
         scale = float(y.abs().max()) or 1.0
 
         def residual(c):
-            return ((m.formula(x, self.coeff(tensor(c))) - y) / scale).detach().numpy()
+            pred = m.formula(x, self.coeff(tensor(c, device=m.device)))
+            return ((pred - y) / scale).detach().cpu().numpy()
 
-        initial = start[:p].numpy()
+        initial = start[:p].detach().cpu().numpy()
         if np.max(np.abs(residual(initial))) <= 1e-12:
             return True
         if not p:
@@ -227,7 +237,7 @@ class Problem:
             return False
         if np.max(np.abs(result.fun)) > 1e-12:
             return False
-        return not check_slopes or bool(deterministic(tensor(result.x))[rows].all())
+        return not check_slopes or bool(deterministic(tensor(result.x, device=m.device))[rows].all())
 
     def at_scatter_floor(self, solution):
         return self.fit_scatter and float(solution.z[self.k - 1]) <= self.low[self.k - 1] + 1e-6
@@ -237,7 +247,7 @@ class Problem:
         coeff = [] if self.host else self.coeff(z)
         s = None
         if not self.host:
-            s = z[k - 1].exp() if self.fit_scatter else z.new_tensor(self.o.fixed_scatter)
+            s = z[k - 1].exp() if self.fit_scatter else self.fixed_scatter
         if not d:
             return (coeff, s, None, None), z.new_zeros(())
         mu = z[k : k + d]
@@ -258,8 +268,8 @@ class Problem:
                 if isinstance(prior, Prior):
                     cost = cost - prior.logpdf(value)
                 else:
-                    center, sd, normalizer = prior
-                    cost = cost - normal_logpdf(value - center, tensor(sd**2)) + normalizer
+                    center, variance, normalizer = prior
+                    cost = cost - normal_logpdf(value - center, variance) + normalizer
         if self.fit_scatter:
             log_s = z[k - 1]
             if o.scatter_prior == "half_cauchy":
@@ -269,13 +279,15 @@ class Problem:
                 cost = cost + math.log(math.pi / 2) + torch.logaddexp(t, -t)
             elif o.scatter_prior is None or o.scatter_prior == "lognormal":
                 cost = cost - normal_logpdf(
-                    log_s - math.log(o.scatter_median), tensor(o.scatter_log_sd**2)
+                    log_s - math.log(o.scatter_median), self.scatter_variance
                 )
             else:
                 cost = cost - o.scatter_prior.logpdf(log_s.exp()) - log_s
         if d:
             cost = cost - normal_logpdf(z[k : k + d] - m.location, (2 * m.ratio).square()).sum()
-            cost = cost - normal_logpdf(z[k + d : k + 2 * d] - m.ratio.log(), tensor(1.0)).sum()
+            cost = cost - normal_logpdf(
+                z[k + d : k + 2 * d] - m.ratio.log(), self.unit_variance
+            ).sum()
             if self.nc:
                 cost = cost + log_volume(d, o.eta) - (o.eta - 1) * ld
         return cost
@@ -288,10 +300,6 @@ class Problem:
     def start(self):
         k, d, m = self.k, self.d, self.m
         z = np.zeros(self.size)
-        if d and self.nc:
-            corr = m.z.T @ m.z / m.n
-            L = torch.linalg.cholesky(corr + 0.10 * m.eye)
-            z[k + 2 * d :] = (L / L.diag()[:, None])[self.ij].numpy()
         if not self.host:
             p = len(self.free)
             for i, name in enumerate(self.free):
@@ -309,7 +317,8 @@ class Problem:
                 z[i] = v
 
             def residual(x):
-                return (m.formula(m.anchor, self.coeff(tensor(x))) - m.y).detach().numpy()
+                pred = m.formula(m.anchor, self.coeff(tensor(x, device=m.device)))
+                return (pred - m.y).detach().cpu().numpy()
 
             if self.o.prefit and self.free:
                 try:
@@ -331,9 +340,15 @@ class Problem:
                 )
             if self.fit_scatter:
                 z[k - 1] = np.log(max(self.o.scatter_median * 0.1, float(np.mean(r * r)) ** 0.5))
-        return tensor(z)
+        start = tensor(z, device=m.device)
+        if self.nc:
+            corr = m.z.T @ m.z / m.n
+            L = torch.linalg.cholesky(corr + 0.10 * m.eye)
+            start[k + 2 * d :] = (L / L.diag()[:, None])[self.ij]
+        return start
 
     def solve(self, start, *, regularize, curvature=True):
+        start = tensor(start, device=self.m.device).detach()
         if not self.size:
             args, _ = self.decode(start)
             nll = float(self.objective(start, False).detach())
@@ -357,13 +372,14 @@ class Problem:
         if not self.host and self.free:
             p = len(self.free)
             jac = coefficient_jacobian(self, self.m.anchor, start[:p])
-            y_scale = max(float(self.m.y.std()), float(self.m.ym.median())) or 1.0
+            y_scale = torch.maximum(self.m.y.std(), self.m.ym.median())
+            y_scale = torch.where(y_scale == 0, 1.0, y_scale)
             scale[:p] = (jac.square().mean(0).sqrt() / y_scale).clamp(1e-6, 1e10).reciprocal()
             if not torch.isfinite(scale).all():
                 raise ValueError("Nonfinite initial derivative. Check equation domain")
 
         def fun(x):
-            step = tensor(x).requires_grad_(True)
+            step = tensor(x, device=start.device).requires_grad_(True)
             try:
                 loss = self.objective(start + scale * step, regularize)
             except InvalidTangent:
@@ -371,16 +387,15 @@ class Problem:
                     raise
                 return 1e100, np.zeros_like(x)
             grad = torch.autograd.grad(loss, step)[0]
-            if not torch.isfinite(loss) or not torch.isfinite(grad).all():
+            # SciPy owns the search. Return value and gradient together so
+            # a CUDA objective synchronizes just once at this boundary.
+            evaluated = torch.cat((loss.detach().reshape(1), grad.detach())).cpu().numpy()
+            if not np.isfinite(evaluated).all():
                 return 1e100, np.zeros_like(x)
-            return loss.item(), grad.detach().numpy()
+            return float(evaluated[0]), evaluated[1:]
 
-        limits = list(
-            zip(
-                (self.low - start.numpy()) / scale.numpy(),
-                (self.high - start.numpy()) / scale.numpy(),
-            )
-        )
+        initial, units = torch.stack((start, scale)).cpu().numpy()
+        limits = list(zip((self.low - initial) / units, (self.high - initial) / units))
         opt = minimize(
             fun,
             np.zeros(len(start)),
@@ -389,13 +404,14 @@ class Problem:
             method="L-BFGS-B",
             options=dict(gtol=1.0e-7, ftol=1.0e-12, maxcor=35, maxiter=self.o.max_iter, maxls=40),
         )
-        z = start + scale * tensor(opt.x)
+        z = start + scale * tensor(opt.x, device=start.device)
         args, ld = self.decode(z)
         nll = float(self.objective(z, False).detach())
         if not np.isfinite(nll) or opt.fun >= 1e95:
             raise ValueError("No finite solution. Check initial parameters and the domain")
-        low = z.numpy() <= self.low + 1e-8
-        high = z.numpy() >= self.high - 1e-8
+        point = z.detach().cpu().numpy()
+        low = point <= self.low + 1e-8
+        high = point >= self.high - 1e-8
         gradient = opt.jac.copy()
         gradient[low & (gradient > 0) | high & (gradient < 0)] = 0
         g = float(np.max(np.abs(gradient)))
@@ -413,14 +429,14 @@ class Problem:
         try:
             H = torch.autograd.functional.hessian(
                 lambda t: self.objective(t, regularize), z, vectorize=True
-            )
+            ).detach().cpu()
             state.hessian = H.numpy()
             state.logdet = regular_logdet(H)
             if self.k:
                 units = np.ones(self.k)
                 if self.fit_scatter:
                     units[-1] = float(args[1])
-                state.covariance = np.linalg.inv(H.numpy())[: self.k, : self.k] * np.outer(
+                state.covariance = np.linalg.inv(state.hessian)[: self.k, : self.k] * np.outer(
                     units, units
                 )
             if regularize:

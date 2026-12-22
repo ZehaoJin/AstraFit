@@ -64,12 +64,13 @@ def _solve(problem, start, regularize, curvature=True):
         return _attempt(problem, start, regularize, curvature)
     rng = np.random.default_rng(problem.o.seed)
     candidates = []
+    start_cpu = start.detach().cpu().numpy()
+    scale = np.maximum(1.0, abs(start_cpu))
     for i in range(problem.o.starts):
         initial = start
         if i:
-            scale = np.maximum(1.0, abs(start.numpy()))
-            z = start.numpy() + 0.5 * rng.normal(size=problem.size) * scale
-            initial = torch.as_tensor(np.clip(z, problem.low, problem.high))
+            z = start_cpu + 0.5 * rng.normal(size=problem.size) * scale
+            initial = torch.as_tensor(np.clip(z, problem.low, problem.high), device=start.device)
         try:
             fit = problem.solve(initial, regularize=regularize, curvature=False)
             loss = float(problem.objective(fit.z, regularize).detach())
@@ -153,9 +154,9 @@ class Model:
         )
         return formula, obs, options
 
-    def fit(self, data, errors=None, *, cv=None, **kwargs):
+    def fit(self, data, errors=None, *, cv=None, device="cpu", **kwargs):
         """Fit the joint model. Set cv to a fold count to include out-of-fold scores."""
-        problem = self._prepare(data, errors, **kwargs)
+        problem = self._prepare(data, errors, device=device, **kwargs)
         result = self._fit(*problem)
         if cv is not None:
             result.cross_validate(cv)
@@ -296,13 +297,14 @@ class FitResult:
     def __init__(self, spec, model, problem, fit, stats, warnings):
         self.model = spec
         self._engine = model
+        self.device = str(model.device)
         self._args = fit.args
         self.converged = fit.success
         self.coefficients = {n: float(v) for n, v in zip(model.formula.params, fit.args[0])}
         self.fitted_equation = model.formula.render(self.coefficients)
         self.intrinsic_scatter = float(fit.args[1])
         self.hessian = fit.hessian
-        self.coordinates = fit.z.numpy().copy()
+        self.coordinates = fit.z.detach().cpu().numpy().copy()
         self.complexity = (
             spec.complexity if spec.complexity is not None else model.formula.complexity
         )
@@ -320,9 +322,12 @@ class FitResult:
                 w, means, covs = model.mixture
                 mu = w @ means
                 T = (w[:, None, None] * covs).sum(0) + (means - mu).T @ (w[:, None] * (means - mu))
-            self.population_mean = pd.Series((model.center + model.scale * mu).numpy(), index=cols)
+            self.population_mean = pd.Series(
+                (model.center + model.scale * mu).detach().cpu().numpy(), index=cols
+            )
             self.population_covariance = pd.DataFrame(
-                (T * torch.outer(model.scale, model.scale)).numpy(), index=cols, columns=cols
+                (T * torch.outer(model.scale, model.scale)).detach().cpu().numpy(),
+                index=cols, columns=cols,
             )
         joint, cond, report = model.evaluate(*fit.args, report=True)
         self.predictions = report["predictions"]
@@ -331,7 +336,7 @@ class FitResult:
         self.log_likelihood = float(cond.detach().sum())
         self.joint_log_likelihood = float(joint.detach().sum())
         self.log_likelihoods = pd.DataFrame(
-            dict(joint=joint.detach().numpy(), conditional=cond.detach().numpy()),
+            dict(joint=joint.detach().cpu().numpy(), conditional=cond.detach().cpu().numpy()),
             index=model.data.frame.index,
         )
         self.stats = dict(
@@ -351,7 +356,7 @@ class FitResult:
         weak_direction = {}
         if problem.free:
 
-            latent_tensor = torch.as_tensor(self.latent_means.to_numpy())
+            latent_tensor = torch.as_tensor(self.latent_means.to_numpy(), device=model.device)
             jac = coefficient_jacobian(problem, latent_tensor, fit.z[: len(problem.free)])
             if torch.isfinite(jac).all():
                 # Normalize columns so that changing coefficient units cannot
@@ -384,6 +389,7 @@ class FitResult:
         if problem.fit_scatter and self.intrinsic_scatter <= float(model.ym.median()):
             warnings.append("Scatter is below typical measurement noise. Check prior sensitivity")
         self.diagnostics = dict(
+            device=self.device,
             scatter_prior=(
                 "fixed"
                 if not problem.fit_scatter
@@ -596,16 +602,17 @@ def fit(
     parameters=None,
     parameterize=False,
     tie=True,
+    device="cpu",
     **kwargs,
 ):
-    """Convenience interface for Model.fit."""
+    """Fit on CPU by default. Request an NVIDIA GPU with device='cuda' or 'cuda:N'."""
     if parameterize:
         if parameters is not None:
             raise ValueError("Numeric search equations infer their own parameter names")
         model = Model.from_search(equation, target=target, tie=tie)
     else:
         model = Model(equation, target=target, parameters=parameters)
-    return model.fit(data, errors, **kwargs)
+    return model.fit(data, errors, device=device, **kwargs)
 
 
 general_fit = fit

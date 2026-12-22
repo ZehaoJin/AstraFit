@@ -58,13 +58,16 @@
           <label class="full">Mean vectors<textarea id="mixtureMeans" rows="2" spellcheck="false"></textarea></label>
           <label class="full">Covariance matrices<textarea id="mixtureCovs" rows="3" spellcheck="false"></textarea></label>
         </div>
-        <details id="optimizer" data-search="Sobol samples seed starts max_iter prefit statistics optimizer">
-          <summary>Optimization &amp; integration</summary>
+        <details id="optimizer" data-search="CPU NVIDIA GPU CUDA device index Sobol samples seed starts max_iter prefit statistics optimizer">
+          <summary>Device, optimization &amp; integration</summary>
           <div class="options">
             <label>Starting points<input id="starts" inputmode="numeric" value="1"></label>
             <label>Max iterations per start<input id="maxIter" inputmode="numeric" value="600"></label>
             <label>Quadrature samples<select id="samples"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
             <label>Random seed<input id="seed" inputmode="numeric" value="42"></label>
+            <label id="deviceLabel" class="full">Compute device<select id="device"><option value="cpu">CPU (default)</option><option value="cuda">NVIDIA CUDA</option></select></label>
+            <label id="deviceIndexLabel" hidden>GPU index<input id="deviceIndex" inputmode="numeric" placeholder="Current GPU" autocomplete="off" aria-describedby="cudaHelp"></label>
+            <p class="full note" id="cudaHelp" hidden>Use a CUDA-enabled PyTorch installation. Leave the index blank for the current GPU or enter a visible GPU index starting at 0. AstraFit checks availability when you run the script.</p>
           </div>
           <div class="checks">
             <label><input type="checkbox" id="prefit" checked>Least-squares prefit</label>

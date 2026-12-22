@@ -11,6 +11,7 @@ from scipy.stats import rankdata, truncnorm
 from .data import Observations, tensor
 from .engine import InvalidTangent, Regression
 from .inference import Problem, SCATTER
+from .integration import cholesky
 
 
 def _count(value, name, minimum):
@@ -27,22 +28,33 @@ def _quantiles(table, level):
     return bounds
 
 
-def _physical(m, args):
-    coeff, s, mu, cov = args
-    row = dict(zip(m.formula.params, map(float, coeff)))
-    row[SCATTER] = float(s)
+def _physical(m, states, index):
+    """Convert all draws to physical units before transferring the summary to pandas."""
+    scatter = torch.stack([state[1] for state in states])
+    columns = {}
+    for i, name in enumerate(m.formula.params):
+        if name in m.options.fixed:
+            columns[name] = torch.full_like(scatter, float(m.options.fixed[name]))
+        else:
+            columns[name] = torch.stack([state[0][i] for state in states])
+    columns[SCATTER] = scatter
     if m.d and isinstance(m.options.population, str):
         names = [m.formula.variables[j] for j in m.cols]
-        width = cov.diag().sqrt()
+        mu = torch.stack([state[2] for state in states])
+        cov = torch.stack([state[3] for state in states])
+        width = cov.diagonal(dim1=-2, dim2=-1).sqrt()
+        means = m.center + m.scale * mu
+        sd = m.scale * width
         for i, name in enumerate(names):
-            row[f"population_mean[{name}]"] = float(m.center[i] + m.scale[i] * mu[i])
-            row[f"population_sd[{name}]"] = float(m.scale[i] * width[i])
+            columns[f"population_mean[{name}]"] = means[:, i]
+            columns[f"population_sd[{name}]"] = sd[:, i]
             if m.options.population == "full":
                 for j in range(i):
-                    row[f"population_corr[{name},{names[j]}]"] = float(
-                        cov[i, j] / (width[i] * width[j])
+                    columns[f"population_corr[{name},{names[j]}]"] = (
+                        cov[:, i, j] / (width[:, i] * width[:, j])
                     )
-    return row
+    samples = torch.stack(list(columns.values()), dim=1).detach().cpu().numpy()
+    return pd.DataFrame(samples, columns=list(columns), index=index)
 
 
 class Draws:
@@ -51,7 +63,7 @@ class Draws:
     def __init__(self, method, engine, states, index, diagnostics):
         self.method, self.diagnostics = method, diagnostics
         self._engine, self._states = engine, states
-        self.samples = pd.DataFrame([_physical(engine, s) for s in states], index=index)
+        self.samples = _physical(engine, states, index)
 
     def intervals(self, level=0.95):
         """Equal-tail posterior credible intervals or percentile bootstrap intervals."""
@@ -102,7 +114,13 @@ class Draws:
         pred = Regression(m.formula, obs, m.options, training=m)
         # Use a separate stream even if the same seed is used for parameter draws.
         rng = np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(2**32 - 1,)))
-        values = np.stack([_predict_one(pred, state, kind, rng) for state in self._states])
+        # Stage a bounded number of complete draws for each device-to-host copy.
+        values = np.empty((len(self._states), pred.n))
+        block = max(1, min(256, 1_000_000 // pred.n))
+        for i in range(0, len(self._states), block):
+            batch = self._states[i : i + block]
+            predictions = [_predict_one(pred, s, kind, rng, as_tensor=True) for s in batch]
+            values[i : i + block] = torch.stack(predictions).cpu().numpy()
         if not np.isfinite(values).all():
             raise ValueError("Nonfinite predictive draw. Check the equation domain")
         intervals = _quantiles(pd.DataFrame(values), level)
@@ -118,12 +136,14 @@ def _latent(m, mu, cov, rng):
         if not torch.isfinite(weights.logsumexp(1)).all():
             raise ValueError("Invalid latent importance weights")
         cdf = weights.exp().cumsum(1)
-        idx = (cdf < tensor(rng.random((m.n, 1)))).sum(1).clamp_max(nodes.shape[1] - 1)
-        return nodes[torch.arange(m.n), idx]
+        uniforms = tensor(rng.random((m.n, 1)), device=m.device)
+        idx = (cdf < uniforms).sum(1).clamp_max(nodes.shape[1] - 1)
+        return nodes[torch.arange(m.n, device=m.device), idx]
 
     fixed = C.diagonal(dim1=-2, dim2=-1) == 0
-    root = torch.linalg.cholesky(C + torch.diag_embed(fixed.double()))
-    noise = (root @ tensor(rng.normal(size=(m.n, m.d, 1)))).squeeze(-1).masked_fill(fixed, 0)
+    root = cholesky(C + torch.diag_embed(fixed.double()))
+    standard = tensor(rng.normal(size=(m.n, m.d, 1)), device=m.device)
+    noise = (root @ standard).squeeze(-1).masked_fill(fixed, 0)
     if m.bounds:
         # Replace only the constrained projection with a truncated normal.
         h, lo, hi = m.bounds[0]
@@ -132,24 +152,39 @@ def _latent(m, mu, cov, rng):
         ix = sd > 0
         offset = mean[ix] @ h
         a, b = ((end[ix] - offset) / sd[ix] for end in (lo, hi))
-        t = tensor(truncnorm.ppf(rng.random(len(a)), a.numpy(), b.numpy()))
+        # SciPy handles the extreme-tail truncated quantile on the host.
+        limits = torch.stack((a, b)).detach().cpu().numpy()
+        t = tensor(truncnorm.ppf(rng.random(len(a)), *limits), device=m.device)
         noise[ix] += ((t - (noise[ix] @ h) / sd[ix]) / sd[ix])[:, None] * v[ix]
     return mean + noise
 
 
-def _predict_one(m, state, kind, rng):
+def _predict_one(m, state, kind, rng, *, as_tensor=False):
     if m.parts:
-        return np.concatenate([_predict_one(p, state, kind, rng) for p in m.parts])[m.order]
+        parts = [_draw_response(part, state, kind, rng) for part in m.parts]
+        response = torch.cat(parts).index_select(0, m._order)
+    else:
+        response = _draw_response(m, state, kind, rng)
+    response = response.detach()
+    return response if as_tensor else response.cpu().numpy()
+
+
+def _draw_response(m, state, kind, rng):
+    """Keep predictor and response calculations on the selected device.
+
+    NumPy owns the seeded random stream on both CPU and CUDA.
+    """
     coeff, s, mu, cov = state
     if m.mixture and mu is None:
         logw, means, covs = m.component_prior()
         hosts = torch.stack([m.hosts(a, b)[0] for a, b in zip(means, covs)])
         cumulative = torch.softmax(hosts + logw, 0).cumsum(0)
-        index = (cumulative < tensor(rng.random(m.n))).sum(0).clamp_max(len(means) - 1)
-        samples = np.stack(
-            [_predict_one(m, (coeff, s, a, b), kind, rng) for a, b in zip(means, covs)]
+        uniforms = tensor(rng.random(m.n), device=m.device)
+        index = (cumulative < uniforms).sum(0).clamp_max(len(means) - 1)
+        samples = torch.stack(
+            [_draw_response(m, (coeff, s, a, b), kind, rng) for a, b in zip(means, covs)]
         )
-        return samples[index.numpy(), np.arange(m.n)]
+        return samples[index, torch.arange(m.n, device=m.device)]
     minus, plus = m.ym, m.yp
     if not m.d:
         y = m.formula(m.x, coeff)
@@ -164,19 +199,20 @@ def _predict_one(m, state, kind, rng):
         if kind == "measured":
             y = y - (m.beta * offset).sum(1)
             minus, plus = ((w.square() - m.removed).clamp_min(0).sqrt() for w in (minus, plus))
-    y = y.detach().numpy()
-    if kind != "signal":
-        intrinsic = float(s) * rng.normal(size=m.n)
-        robust = m.options.robust
-        if robust is not None:
-            probability, ratio = robust
-            intrinsic[rng.random(m.n) < probability] *= ratio
-        y = y + intrinsic
-    if kind == "measured":
-        # The two-piece measurement kernel is defined on true minus observed.
-        left = rng.random(m.n) * (minus + plus).numpy() < minus.numpy()
-        y = y + abs(rng.normal(size=m.n)) * np.where(left, minus.numpy(), -plus.numpy())
-    return y
+    y = y.detach()
+    if kind == "signal":
+        return y
+    intrinsic = rng.normal(size=m.n)
+    if m.options.robust is not None:
+        probability, ratio = m.options.robust
+        intrinsic[rng.random(m.n) < probability] *= ratio
+    if kind == "true":
+        return y + s * tensor(intrinsic, device=m.device)
+    # The two-piece measurement kernel is defined on true minus observed.
+    noise = np.stack((intrinsic, rng.random(m.n), abs(rng.normal(size=m.n))))
+    intrinsic, uniform, magnitude = tensor(noise, device=m.device)
+    left = uniform * (minus + plus) < minus
+    return y + s * intrinsic + magnitude * torch.where(left, minus, -plus)
 
 
 def bootstrap(result, n_resamples=500, *, seed=42):
@@ -232,7 +268,7 @@ def _log_density(problem, point):
     """Log posterior with respect to Lebesgue measure on optimizer coordinates."""
     if np.any(point < problem.low) or np.any(point > problem.high):
         return -np.inf
-    z = tensor(point)
+    z = tensor(point, device=problem.m.device)
     try:
         value = -problem.objective(z, True)
         if problem.nc:
@@ -348,7 +384,9 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42):
         chain, rate, scale = _chain(
             problem, result.coordinates, root, draws, warmup, np.random.default_rng(stream)
         )
-        states.extend(problem.decode(tensor(z))[0] for z in chain)
+        # Transfer the retained draws once per chain, leaving the proposal
+        # generator and acceptance test on the host for reproducible seeding.
+        states.extend(problem.decode(z)[0] for z in tensor(chain, device=m.device))
         rates.append(rate)
         scales.append(scale)
     index = pd.MultiIndex.from_product([range(chains), range(draws)], names=["chain", "draw"])

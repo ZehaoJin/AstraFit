@@ -1,7 +1,8 @@
 """Observation-level errors, correlations and constraints."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
+import re
 
 import numpy as np
 import pandas as pd
@@ -10,8 +11,30 @@ import torch
 DTYPE = torch.float64
 
 
-def tensor(x):
-    return torch.as_tensor(x, dtype=DTYPE)
+def resolve_device(device):
+    """Resolve an explicit NVIDIA device without initializing CUDA for CPU fits."""
+    if isinstance(device, torch.device):
+        device = str(device)
+    if not isinstance(device, str) or not re.fullmatch(r"cpu|cuda(?::(?:0|[1-9][0-9]*))?", device):
+        raise ValueError("device must be 'cpu', 'cuda' or 'cuda:N' with a nonnegative index")
+    if device == "cpu":
+        return torch.device("cpu")
+    if torch.version.cuda is None or not torch.cuda.is_available():
+        raise RuntimeError(
+            "CUDA requested but unavailable. Check the NVIDIA driver and CUDA-enabled "
+            "PyTorch installation, or use device='cpu'."
+        )
+    index = torch.cuda.current_device() if device == "cuda" else int(device.split(":")[1])
+    count = torch.cuda.device_count()
+    if index >= count or index > 127:
+        raise ValueError(f"Invalid CUDA device index {index}. PyTorch reports {count} visible devices.")
+    return torch.device("cuda", index)
+
+
+def tensor(x, *, device=None):
+    if device is None and not torch.is_tensor(x):
+        device = "cpu"
+    return torch.as_tensor(x, dtype=DTYPE, device=device)
 
 
 def from_arrays(X, y, *, X_err=None, y_err=None, names=None, target="y"):
@@ -276,19 +299,30 @@ class Observations:
                 or not np.isin(censoring, ["upper", "lower", "detected"]).all()
             ):
                 raise ValueError("Use one censoring label per row: upper, lower or detected")
-            if ((lo[:, -1] != hi[:, -1]) & torch.tensor(censoring != "detected")).any():
+            detected = torch.as_tensor(censoring == "detected", device=lo.device)
+            if ((lo[:, -1] != hi[:, -1]) & ~detected).any():
                 raise ValueError("Censored rows require symmetric response errors")
             censoring = censoring.copy()
         return cls(frame, keys, values, lo, hi, S, cols, has_response, censoring)
 
+    def to(self, device):
+        """Move numerical data once, keeping row labels and source columns on the host."""
+        if self.values.device == device:
+            return self
+        return replace(
+            self, values=self.values.to(device), minus=self.minus.to(device),
+            plus=self.plus.to(device), covariance=self.covariance.to(device),
+        )
+
     def subset(self, indices):
+        take = torch.as_tensor(indices, device=self.values.device)
         return Observations(
             self.frame.iloc[indices],
             self.names,
-            self.values[indices],
-            self.minus[indices],
-            self.plus[indices],
-            self.covariance[indices],
+            self.values[take],
+            self.minus[take],
+            self.plus[take],
+            self.covariance[take],
             self.active,
             self.has_response,
             None if self.censoring is None else self.censoring[indices],
@@ -304,7 +338,7 @@ def limits(obs, constraints, center, scale):
             raise ValueError(
                 f"Bound uses a predictor outside the equation: {set(b.weights)-set(names)}"
             )
-        w = tensor([b.weights.get(k, 0.0) for k in names])
+        w = tensor([b.weights.get(k, 0.0) for k in names], device=obs.values.device)
         fixed = ((obs.plus[:, :-1] * w) == 0).all(1)
         observed = obs.values[fixed, :-1] @ w
         if ((observed < b.lower) | (observed > b.upper)).any():

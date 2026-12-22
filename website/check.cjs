@@ -115,6 +115,26 @@ function invalid(id,value){
   assert.equal(el("copy").disabled,false,id+" restored");
 }
 el("template").value="example";run("init()");
+assert.equal(el("device").value,"cpu");
+assert.equal(el("deviceIndexLabel").hidden,true);
+assert.doesNotMatch(script(),/device=/);
+set({device:"cuda"});
+assert.equal(el("deviceIndexLabel").hidden,false);
+assert.equal(el("cudaHelp").hidden,false);
+assert.match(script(),/device="cuda",/);
+set({deviceIndex:"0"});
+assert.match(script(),/device="cuda:0",/);
+set({deviceIndex:"2",uncertainty:"bootstrap"});
+assert.match(script(),/device="cuda:2",/);
+assert.match(script(),/result\.bootstrap\(/);
+for(const value of ["-1","01","2.5","1e2","128","cuda:1"])invalid("deviceIndex",value);
+set({device:"cpu",deviceIndex:"bad"});
+assert.equal(el("deviceIndexLabel").hidden,true);
+assert.equal(el("cudaHelp").hidden,true);
+assert.doesNotMatch(script(),/device=/);
+run("init()");
+assert.equal(el("deviceIndex").value,"");
+assert.equal(script(),scripts[0]);
 set({scatterLogSD:"2",sensitivity:true});
 assert.match(script(),/scatter_log_sd=2,/);
 assert.match(script(),/"half_cauchy", "scatter_log_sd": 1.0/);

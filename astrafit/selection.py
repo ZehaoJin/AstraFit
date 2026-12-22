@@ -10,7 +10,7 @@ import pandas as pd
 import torch
 
 from . import _checkpoint
-from .data import as_bounds, tensor
+from .data import as_bounds, resolve_device, tensor
 from .model import Model, _metrics
 from .symbolic import Formula, parameterize, simplify
 
@@ -332,11 +332,14 @@ class EquationLibrary:
         n_jobs=1,
         checkpoint=None,
         resume=True,
+        device="cpu",
         **kwargs,
     ):
         """Fit in library order, optionally using threads and per-model JSON checkpoints."""
         if isinstance(n_jobs, bool) or not isinstance(n_jobs, (int, np.integer)) or n_jobs < 1:
             raise ValueError("n_jobs must be a positive integer")
+        # Pin unindexed CUDA requests before starting threads and hashing checkpoints.
+        kwargs["device"] = str(resolve_device(device))
         frame = pd.DataFrame(data)
         columns = frame.columns
         if "constraints" in kwargs:

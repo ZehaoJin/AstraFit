@@ -42,20 +42,20 @@ class GaussianMixture:
                 val.setflags(write=False)
             object.__setattr__(self, key, val)
 
-    def components(self, names):
+    def components(self, names, *, device=None):
         if set(names) != set(self.names):
             raise ValueError("Mixture names must match all and only noisy predictors")
         order = [self.names.index(n) for n in names]
         return (
-            tensor(self.weights.copy()),
-            tensor(self.means[:, order].copy()),
-            tensor(self.covariances[:, order][:, :, order].copy()),
+            tensor(self.weights.copy(), device=device),
+            tensor(self.means[:, order].copy(), device=device),
+            tensor(self.covariances[:, order][:, :, order].copy(), device=device),
         )
 
 
 def combine_reports(results, probs, conditional):
     """Mix moments using p(component | measured predictors), excluding y."""
-    p = probs.detach().numpy()
+    p = probs.detach().cpu().numpy()
     reports = [r[2] for r in results]
     predictions = [r["predictions"] for r in reports]
     output = predictions[0].copy()
@@ -74,7 +74,7 @@ def combine_reports(results, probs, conditional):
             ]
         )
     )
-    output["nll"] = -conditional.detach().numpy()
+    output["nll"] = -conditional.detach().cpu().numpy()
     output["tangent_error"] = np.maximum.reduce([f.tangent_error.to_numpy() for f in predictions])
     latent = reports[0]["latent_means"].copy()
     latent.iloc[:, :] = average([r["latent_means"] for r in reports])
