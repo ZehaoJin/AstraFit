@@ -2,6 +2,8 @@
 
 Follow the [build instructions](#maintenance), then open `website/dist/index.html` in a current browser. The static pages need no web server or network connection. The builder only formats text. It never reads a data file, evaluates an equation, or runs Python.
 
+When the source includes the walkthrough MP4, open **Guide** and select **Watch the nonlinear fit** to play it offline.
+
 ## Search and copy
 
 Choose **Search docs** in the header or press `/` outside a text field. You can also use Ctrl+K or Cmd+K. Search all guides, the changelog and the builder by topic or function name. Use the arrow keys and Enter to open a section, or Esc to close the search. The **More guides** links connect each documentation page to the other topics.
@@ -15,9 +17,26 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 3. Check the response, predictor and coefficient roles. Choose error formats, predictor constraints, coefficient bounds, and fit options. The CSV path is part of the generated script. Set it relative to the directory where you will run Python.
 4. **Copy raw** copies the right-hand side without quotes. **Copy LaTeX** copies the mean equation with the response and equals sign, without math delimiters. **Copy code** copies a Python script.
 
-The generated script passes explicit coefficient names and `strict_names=True`. Leave **Fixed intrinsic scatter** empty to estimate it. Setting it to zero requires positive response errors on all rows. For robust scatter, provide both an outlier probability in (0, 1) and a width ratio greater than one. For censored data, enter the name of a column containing `detected`, `upper` or `lower`. Censored rows need symmetric response errors and every training split needs at least one detection.
+The generated script passes explicit coefficient names and `strict_names=True`. AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. The notebook preset looks for `synthetic_data.csv` in the current working directory and then in `examples/`. Running a generated script requires AstraFit 1.0.0. Install the plot extra for residual plots.
 
-With the sample data in this folder, set the path to `examples/synthetic_data.csv` if running from `dist`. For the example CSV downloaded separately, place it beside the script and run from that directory. Running any generated script requires a separate installation of AstraFit.
+### Choose a scatter prior
+
+Leave **Fixed intrinsic scatter** empty and choose **MAP**. The default lognormal has median 0.4 in response units and a natural-log SD of 1. Select **Half-Cauchy** to specify its scale using the same median field. Use a scale appropriate to the scientific problem. The half-Cauchy gives more weight to very small scatter and has a heavy tail. Exact detections that the model can interpolate may make this fit invalid.
+
+Select **Compare scatter priors at the same median** to refit with lognormal SDs 1 and 2 and a half-Cauchy. Inspect the scatter estimates and warnings together. See the [matched simulations](../docs/scatter-priors.md). Maximum likelihood and fixed scatter omit the scatter prior. Fixing scatter at zero requires positive response errors on every row.
+
+### Configure a single-equation fit
+
+| Where | Options |
+|---|---|
+| **Coefficient settings** | Set starting values, fixed values, or normal MAP priors. Fixed coefficients cannot also have starts, bounds or priors. |
+| **Predictor population** | Fit a Gaussian with full or diagonal covariance, or enter [fixed mixture](../docs/observation.md) weights, means and covariances as JSON arrays. Verify the displayed order of noisy predictors against the calibration. |
+| **Optimization &amp; integration** | Set optimizer starts, iteration limit, prefit, comparison scores, random seed and Sobol samples. Cross-validation uses its own default seed. |
+| **Outliers &amp; response limits** | Specify both an outlier probability in (0, 1) and a width ratio greater than one for robust scatter. The censoring column accepts `detected`, `upper` and `lower`. Limits need symmetric response errors. Each training split needs a detection. |
+| **Uncertainty intervals** | Choose a pairs bootstrap or joint posterior sampling. The script prints diagnostics and withholds posterior intervals when convergence checks fail. Predictive intervals simulate new responses at the supplied predictor measurements before censoring. See the [sampling guide](../docs/sampling.md). |
+| **Include in the script** | Request summaries, LaTeX, fit statistics, fitted predictions, diagnostics, latent predictor estimates, an integration check and a residual plot. |
+
+The builder covers one equation and standard CSV error columns. For custom prior functions, population reference priors, instrument covariance, linear contrasts, or predefined fold labels, use the [Python API](../docs/api.md). For PySR imports, parallel comparisons, checkpoints or nested validation, see [Comparing equations](../docs/comparison.md).
 
 ## Maintenance
 
@@ -30,4 +49,4 @@ python website/check_docs.py
 
 Edit the builder markup in `website/builder.html`. Edit behavior, expression formatting, search and styles in `website/static/`. The build writes `website/dist/` using the root README, all `docs/*.md` pages and the changelog when present. It regenerates the search index, rewrites local links and includes examples, citation metadata, the license, and linked benchmark and test files. The builder uses native MathML and the pages can be opened directly from disk.
 
-The checker validates local links, anchors, search results and code copies. It runs `check.cjs` with simulated controls and a mock clipboard, then parses the generated Python scripts. It does not execute any generated fits or deploy the site.
+The build rewrites guide links in the bundled example notebook for the offline HTML site and preserves the source notebook. The checker validates notebook and site links, anchors, search results and code copies. It runs `check.cjs` with simulated controls and a mock clipboard, then parses the generated Python scripts. It does not execute any generated fits or deploy the site.

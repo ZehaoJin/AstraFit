@@ -12,7 +12,7 @@ version = tomllib.loads((lib / "pyproject.toml").read_text(encoding="utf8"))["pr
 out = here / "dist"
 out.mkdir(exist_ok=True)
 (out / "examples").mkdir(exist_ok=True)
-for name in ["style.css", "builder.js", "formula.js", "docs.js"]:
+for name in ["style.css", "builder.js", "formula.js", "mixture.js", "docs.js"]:
     shutil.copyfile(here / "static" / name, out / name)
 for name in [
     "synthetic_data.csv",
@@ -168,6 +168,32 @@ def resolve_links(doc, source):
         tag[key] = url._replace(path=local).geturl()
 
 
+def rewrite_notebook_links(path):
+    """Retarget only Markdown cells in the distributed copy of an example."""
+    notebook = json.loads(path.read_text(encoding="utf8"))
+    folder = path.parent.relative_to(out).as_posix()
+    # Inline links, reference definitions and HTML links. Only the path is
+    # changed, leaving query strings, anchors, optional titles and labels intact.
+    destination = re.compile(
+        r"""(\]\(\s*<?|^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*<?|\b(?:href|src)\s*=\s*["'])"""
+        r"""([^\s<>"'?#)]+\.md)(?=[\s>"'?#)]|$)""",
+        re.MULTILINE | re.IGNORECASE,
+    )
+
+    def relative_link(match):
+        source = posixpath.normpath(posixpath.join(folder, unquote(match[2])))
+        if source not in sources:
+            return match[0]
+        return match[1] + posixpath.relpath(sources[source] + ".html", folder)
+
+    for cell in notebook["cells"]:
+        if cell["cell_type"] == "markdown":
+            source = cell["source"]
+            text = destination.sub(relative_link, "".join(source))
+            cell["source"] = text.splitlines(keepends=True) if isinstance(source, list) else text
+    path.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
+
+
 for source, slug in [*sources.items(), (None, "index")]:
     title = titles[slug]
     if slug == "index":
@@ -177,7 +203,12 @@ for source, slug in [*sources.items(), (None, "index")]:
         md = (lib / source).read_text(encoding="utf8")
         if slug == "guide":
             md = re.sub(r'^\s*<p align="center">.*?</p>\s*', "", md, flags=re.S)
-            md = re.sub(r"^https://github.com/user-attachments/assets/\S+\s*", "", md, flags=re.M)
+            # The guide has its own video player in place of the README preview.
+            md = re.sub(
+                r"^\[!\[[^\]\n]*\]\(docs/assets/astrafit-walkthrough\.gif\)\]"
+                r"\(docs/assets/astrafit-walkthrough\.mp4\)\s*",
+                "", md, flags=re.M,
+            )
             md = re.sub(r"^### Contents\s+.*?(?=^## )", "", md, flags=re.M | re.S)
             md = "# User guide\n\n[Open the fit builder](index.html)\n\n" + md
             md = md.replace("[Back to contents](#contents)", "")
@@ -203,6 +234,20 @@ for source, slug in [*sources.items(), (None, "index")]:
         ).stdout.decode()
         doc = BeautifulSoup(html.replace("\r\n", "\n"), "html.parser")
         resolve_links(doc, source)
+        if slug == "guide":
+            # Use the local cut, including when offline. Some source distributions
+            # omit videos, so include this player only when the MP4 is present.
+            clip = Path("docs/assets/astrafit-walkthrough.mp4")
+            if (lib / clip).is_file():
+                (out / clip).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(lib / clip, out / clip)
+                player = BeautifulSoup(
+                    '<details id="walkthrough"><summary>Watch the nonlinear fit</summary>'
+                    f'<video controls playsinline preload="metadata" src="{clip.as_posix()}" '
+                    'aria-label="AstraFit nonlinear regression walkthrough"></video></details>',
+                    "html.parser",
+                )
+                doc.find("h2").insert_before(player.details)
         index_page(doc, slug, title)
         add_copy_buttons(doc)
         for tag in doc.find_all("table"):
@@ -230,6 +275,9 @@ for source, slug in [*sources.items(), (None, "index")]:
 </head><body>{top}{body}</body></html>"""
     (out / (slug + ".html")).write_text(page, encoding="utf8", newline="\n")
     print(slug, len(page))
+
+# Guide links can recopy examples during rendering. Rewrite only after all copies.
+rewrite_notebook_links(out / "examples" / "getting_started.ipynb")
 
 (out / "search-index.js").write_text(
     "const astraSections = " + json.dumps(search_index, ensure_ascii=False, indent=2) + ";\n",

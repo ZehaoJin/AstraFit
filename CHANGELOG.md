@@ -3,7 +3,7 @@
 ## 1.0.0
 
 The first stable release brings together the changes below.
-It includes bundled synthetic examples, simulation runners, a shorter
+It includes bundled synthetic examples, simulation runners, a worked
 notebook and an offline code generator. Coefficient Jacobians now use
 bounded row blocks. Fits reject misaligned pandas fold labels and error
 bars. Invalid tangent proposals are rejected during posterior sampling.

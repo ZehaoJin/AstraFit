@@ -3,7 +3,10 @@ const el=id=>document.getElementById(id);
 const val=id=>el(id).value.trim();
 const escapeHtml=s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 const quote=s=>JSON.stringify(s);
-const emptyRow=(role,err="none",min="",max="")=>({role,err,min,max});
+const emptyRow=(role,err="none",min="",max="")=>({
+  role,err,min,max,initial:"",fixed:"",priorMean:"",priorSD:""
+});
+const reservedCoefficient="intrinsic_scatter is reserved for the fitted scatter. Choose another coefficient name.";
 const templates={
   example:["(a + b*x_1) * exp(-c*x_2**2) + d*x_3","synthetic_data.csv"],
   line:["a + b*x_1","data.csv"],
@@ -30,10 +33,15 @@ function init() {
   source.setSelectionRange(expression.length,expression.length);
   el("path").value=file;
   el("integration").value=example?"quadrature":"tangent";
-  for(const id of ["estimator","population","cv"]) el(id).selectedIndex=0;
-  el("samples").value="512";
-  for(const id of ["fixedScatter","outlierProb","outlierRatio","censoring"])el(id).value="";
-  for(const input of document.querySelectorAll(".checks input"))input.checked=input.id==="summary";
+  for(const [id,value] of Object.entries({
+    estimator:"map",population:"full",cv:"",samples:"512",starts:"1",maxIter:"600",seed:"42",
+    fixedScatter:"",outlierProb:"",outlierRatio:"",censoring:"",
+    mixtureWeights:"",mixtureMeans:"",mixtureCovs:"",
+    scatterPrior:"lognormal",scatterMedian:"0.4",scatterLogSD:"1",
+    uncertainty:"off",level:"0.95",resamples:"500",chains:"4",draws:"1000",warmup:"500",intervalKind:""
+  }))el(id).value=value;
+  for(const input of document.querySelectorAll(".checks input"))
+    input.checked=["summary","prefit","statistics"].includes(input.id);
   el("insert").hidden=true; renameFrom=null; lastOne=""; update();
 }
 function options(labels,chosen){
@@ -44,7 +52,8 @@ function renderRows(force=false) {
   const names=selectedNames();
   const order=["response","predictor","coefficient"];
   names.sort((a,b)=>order.indexOf(group(a))-order.indexOf(group(b)));
-  const signature=JSON.stringify(names.map(n=>[n,group(n)]));
+  const map=val("estimator")==="map";
+  const signature=JSON.stringify([map,names.map(n=>[n,group(n)])]);
   if(lastOne===signature&&!force)return;
   lastOne=signature;
   el("variables").innerHTML=names.map(n=>{
@@ -59,11 +68,48 @@ function renderRows(force=false) {
   for(const input of el("variables").querySelectorAll("input")){
     input.value=rows.get(input.parentNode.dataset.name)[input.dataset.field];
   }
+  const params=names.filter(n=>group(n)==="coefficient");
+  const fields=[["initial","Start","Auto"],["fixed","Fixed","Free"]];
+  if(map)fields.push(["priorMean","Prior mean","0"],["priorSD","Prior SD","10"]);
+  el("coefficientNote").hidden=!map;
+  el("coefficients").innerHTML=params.map(n=>
+    '<div class="coefficient-row"><code>'+n+'</code>'+fields.map(([key,label,hint])=>
+      '<label>'+label+'<input data-name="'+n+'" data-field="'+key+'" aria-label="'+n+' '+label+
+      '" inputmode="decimal" autocomplete="off" placeholder="'+hint+'"></label>'
+    ).join("")+'</div>'
+  ).join("")||'<p class="note">No coefficients in this equation.</p>';
+  for(const input of el("coefficients").querySelectorAll("input")){
+    input.value=rows.get(input.dataset.name)[input.dataset.field];
+  }
+}
+function syncOptions(){
+  const map=val("estimator")==="map",fixed=!!val("fixedScatter");
+  const prior=map&&!fixed,half=val("scatterPrior")==="half_cauchy";
+  el("mixtureFields").hidden=val("population")!=="mixture";
+  for(const id of ["priorLabel","medianLabel","priorChecks"])el(id).hidden=!prior;
+  el("logSDLabel").hidden=!prior||half;
+  el("scaleTitle").textContent=half?"Scale (prior median)":"Prior median";
+  el("scatterHelp").textContent=fixed
+    ?"Fixed scatter has no prior. Zero requires positive response errors on every row. Clear the field to estimate scatter."
+    :!map?"Maximum likelihood estimates scatter without a prior. Choose MAP to set a prior."
+    :half?"Set the scale in response units. Half-Cauchy puts more density near zero than the default prior. Exact detections that the model can interpolate may prevent fitting."
+    :"Set the median in response units. The SD applies to the natural logarithm of scatter. Check sensitivity when measurement noise dominates.";
+  el("posteriorChoice").disabled=!map;
+  if(!map && val("uncertainty")==="posterior")el("uncertainty").value="off";
+  const mode=val("uncertainty");
+  el("levelLabel").hidden=el("predictionLabel").hidden=mode==="off";
+  el("resamplesLabel").hidden=mode!=="bootstrap";
+  for(const id of ["chainsLabel","drawsLabel","warmupLabel"])el(id).hidden=mode!=="posterior";
+  el("intervalHelp").textContent=mode==="posterior"
+    ?"Check chain diagnostics before reporting credible intervals. The script withholds intervals when convergence checks fail."
+    :mode==="bootstrap"?"Resample complete rows and refit. Check how many refits failed or reached a boundary before using percentile intervals."
+    :map?"Choose a resampling method to propagate parameter uncertainty. Both methods require a converged fit and can take time."
+    :"Bootstrap is available for maximum likelihood. Joint posterior sampling requires MAP.";
 }
 function update() {
   el("notice").textContent="";
   el("target").style.width=Math.min(140,Math.max(55,23+val("target").length*9))+"px";
-  el("sampleLabel").hidden=val("integration")!=="quadrature";
+  syncOptions();
   let target=val("target");
   try{
     parsed=formatExpression(source.value,target);
@@ -82,6 +128,7 @@ function update() {
     parsed=null;
     lastOne="";
     el("variables").innerHTML="";
+    el("coefficients").innerHTML="";
     el("formula").textContent=e.message;
     el("formula").classList.toggle("warn",!!source.value.trim());
   }
@@ -89,20 +136,94 @@ function update() {
   el("rawCopy").disabled=!val("equation");
   generate();
 }
-function numberField(id,label) {
-  const raw=val(id);
+function numericValue(raw,label) {
   if(!raw)return null;
   if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)||!Number.isFinite(Number(raw)))
     throw Error("Enter a finite number for "+label+" or leave it blank.");
   return Number(raw);
+}
+function numberField(id,label){return numericValue(val(id),label);}
+function positive(id,label){
+  const n=numberField(id,label);
+  if(!(n>0))throw Error(label+" must be positive.");
+  return n;
+}
+function count(id,label,min){
+  const n=numberField(id,label);
+  if(!Number.isSafeInteger(n)||n<min)throw Error(label+" must be an integer of at least "+min+".");
+  return n;
+}
+function coefficientOptions(params,extra){
+  const values={fixed:[],initial:[],priors:[]};
+  for(const n of params){
+    const r=rows.get(n),field=k=>numericValue(r[k].trim(),n+" "+k);
+    const initial=field("initial"),fixed=field("fixed");
+    const usePrior=val("estimator")==="map"&&(r.priorMean.trim()||r.priorSD.trim());
+    const entry=quote(n)+": ";
+    if(fixed!==null){
+      if(usePrior||initial!==null||r.min.trim()||r.max.trim())
+        throw Error("Clear the start, bounds and prior for fixed coefficient "+n+".");
+      values.fixed.push(entry+fixed);
+      continue;
+    }
+    if(initial!==null){
+      if((r.min.trim()&&initial<Number(r.min))||(r.max.trim()&&initial>Number(r.max)))
+        throw Error("The starting value for "+n+" must be within its bounds.");
+      values.initial.push(entry+initial);
+    }
+    if(usePrior){
+      const mean=field("priorMean")??0,sd=field("priorSD")??10;
+      if(sd<=0)throw Error("Prior SD for "+n+" must be positive.");
+      values.priors.push(entry+"("+mean+", "+sd+")");
+    }
+  }
+  for(const [key,entries] of Object.entries(values))
+    if(entries.length)extra(key,"{"+entries.join(", ")+"}");
+  return params.length-values.fixed.length;
+}
+function addIntervals(lines,seed,response,free){
+  const method=val("uncertainty");
+  if(method==="off")return;
+  const level=numberField("level","interval level");
+  if(!(level>0&&level<1))throw Error("Interval level must be between 0 and 1, e.g. 0.95.");
+  const posterior=method==="posterior";
+  lines.push("","if not result.converged:",'    raise RuntimeError(result.diagnostics["message"])');
+  if(posterior){
+    if(val("estimator")!=="map")throw Error("Joint posterior sampling requires MAP.");
+    if(!free)throw Error("Posterior sampling requires at least one free parameter.");
+    const chains=count("chains","Chains",2),draws=count("draws","Draws",8);
+    const warmup=count("warmup","Warmup",0);
+    lines.push("draws = result.sample_posterior(",
+      "    draws="+draws+", warmup="+warmup+", chains="+chains+", seed="+seed+",",")");
+  }else{
+    const refits=count("resamples","Bootstrap refits",2);
+    lines.push("draws = result.bootstrap(n_resamples="+refits+", seed="+seed+")");
+  }
+  lines.push("print(draws.diagnostics)");
+  if(posterior)lines.push('if draws.diagnostics["converged"]:');
+  const pad=posterior?"    ":"";
+  lines.push(pad+"print(draws.intervals(level="+level+"))");
+  const kind=val("intervalKind");
+  if(kind){
+    const omit=[response,val("censoring")].filter(Boolean).map(quote);
+    lines.push(pad+"# Replicate at the supplied inputs, keeping measurement widths.",
+      pad+"inputs = data.drop(columns=["+omit.join(", ")+"])",
+      pad+"print(draws.predictive_interval(",
+      pad+"    inputs, kind="+quote(kind)+", level="+level+", seed="+seed,pad+"))");
+  }
+  if(posterior)lines.push("else:",'    print("Review convergence warnings before using intervals.")');
 }
 function buildScript(){
   const response=val("target");
   const selected=selectedNames();
   const predictors=selected.filter(n=>rows.get(n).role==="predictor");
   const params=selected.filter(n=>rows.get(n).role==="coefficient");
-  if(!predictors.length)throw Error("Assign at least one name the Predictor role.");
+  if(params.includes("intrinsic_scatter"))throw Error(reservedCoefficient);
   if(!val("path"))throw Error("Enter a CSV path in Fit options.");
+  // Keep calibrated column order stable when the same equation is rearranged.
+  const noisy=predictors.filter(n=>rows.get(n).err!=="none").sort();
+  const mixture=val("population")==="mixture";
+  const population=mixture?mixtureCode(noisy):quote(val("population"));
   const cols=[],constraints=[],bounds=[];
   const all=new Set();
   for(const name of [response,...predictors]){
@@ -138,28 +259,61 @@ function buildScript(){
     const arr=r.role==="predictor"?constraints:bounds;
     arr.push(quote(name)+": ("+pair.map(x=>x?String(Number(x)):"None").join(", ")+")");
   }
-  const lines=["import pandas as pd","import astrafit as af","","columns = [",...cols,"]",
-    "data = pd.read_csv("+quote(val("path"))+", usecols=columns)","",
+  const example=selector.value==="example"&&val("path")==="synthetic_data.csv";
+  const lines=[];
+  if(example)lines.push("from pathlib import Path");
+  if(el("residualPlot").checked)lines.push("import matplotlib.pyplot as plt");
+  lines.push("import pandas as pd","import astrafit as af","","columns = [",...cols,"]");
+  if(example)lines.push('path = Path("synthetic_data.csv")','if not path.exists():','    path = Path("examples") / path');
+  lines.push("data = pd.read_csv("+(example?"path":quote(val("path")))+", usecols=columns)","",
     "equation = "+quote(val("equation")),"result = af.fit(","    equation, data,",
-    "    target="+quote(response)+",","    parameters=["+params.map(quote).join(", ")+"],"];
+    "    target="+quote(response)+",","    parameters=["+params.map(quote).join(", ")+"],");
   const extra=(k,v)=>lines.push("    "+k+"="+v+",");
   extra("strict_names","True");
+  const freeCoefficients=coefficientOptions(params,extra);
+  const prior=scatter===null&&val("estimator")==="map";
   if(scatter!==null)extra("fixed_scatter",String(scatter));
+  if(prior){
+    extra("scatter_prior",quote(val("scatterPrior")));
+    extra("scatter_median",positive("scatterMedian","Scatter median or scale"));
+    if(val("scatterPrior")==="lognormal")
+      extra("scatter_log_sd",positive("scatterLogSD","SD of log scatter"));
+  }
   if(probability!==null)extra("robust","("+probability+", "+ratio+")");
   if(status)extra("censoring",quote(status));
   if(constraints.length)extra("constraints","{"+constraints.join(", ")+"}");
   if(bounds.length)extra("bounds","{"+bounds.join(", ")+"}");
   extra("estimator",quote(val("estimator")));
   extra("integration",quote(val("integration")));
-  if(val("integration")==="quadrature")extra("samples",val("samples"));
-  extra("population",quote(val("population")));
+  if(val("integration")==="quadrature"||val("samples")!=="512")extra("samples",val("samples"));
+  extra("population",population);
+  const starts=count("starts","Starting points",1),steps=count("maxIter","Iteration limit",1);
+  const seed=count("seed","Random seed",0);
+  if(starts!==1)extra("starts",starts);
+  if(steps!==600)extra("max_iter",steps);
+  if(seed!==42)extra("seed",seed);
+  if(!el("prefit").checked)extra("prefit","False");
+  if(!el("statistics").checked)extra("statistics","False");
   if(val("cv"))extra("cv",val("cv"));
   lines.push(")","");
   if(el("summary").checked)lines.push("print(result.summary())");
   if(el("latex").checked)lines.push("print(result.latex(error=True))");
   if(el("stats").checked)lines.push("print(result.stats)");
   if(el("predict").checked)lines.push('print(result.predictions["true_mean"])');
+  if(el("diagnostics").checked)lines.push("print(result.diagnostics)");
+  if(el("latent").checked)lines.push("print(result.latent_means, result.latent_sd)");
   if(val("cv"))lines.push("print(result.cv.metrics)");
+  if(el("checkIntegration").checked)lines.push("print(result.check_integration())");
+  if(prior&&el("sensitivity").checked){
+    lines.push("","# Same prior median, different shapes. Inspect convergence and warnings.",
+      "print(result.sensitivity({",
+      '    "Lognormal": {"scatter_prior": "lognormal", "scatter_log_sd": 1.0},',
+      '    "Wider lognormal": {"scatter_prior": "lognormal", "scatter_log_sd": 2.0},',
+      '    "Half-Cauchy": {"scatter_prior": "half_cauchy", "scatter_log_sd": 1.0},',
+      "}).to_string())");
+  }
+  addIntervals(lines,seed,response,freeCoefficients||scatter===null||(!mixture&&noisy.length));
+  if(el("residualPlot").checked)lines.push("","result.plot_residuals()","plt.show()");
   return lines.join("\n").trimEnd()+"\n";
 }
 function highlight(code){
@@ -190,7 +344,13 @@ el("variables").addEventListener("input",e=>{
   if(!field||!parsed)return;
   const r=rows.get(e.target.parentNode.dataset.name);
   r[field]=e.target.value;
-  if(field==="role"){r.min="";r.max="";r.err="none"; renderRows(true);}
+  if(field==="role"){Object.assign(r,emptyRow(r.role));renderRows(true);}
+  generate();
+});
+el("coefficients").addEventListener("input",e=>{
+  const {name,field}=e.target.dataset;
+  if(!parsed||!field)return;
+  rows.get(name)[field]=e.target.value;
   generate();
 });
 function insertText(text,kind){
@@ -225,6 +385,11 @@ function newName(role){
 function add(){
   const n=val("identifier");
   if(!validName(n)){el("hint").textContent="Use a name like mass or slope_1. Start with a letter and avoid reserved words.";return;}
+  const role=renameFrom===null?addRole:rows.get(renameFrom)?.role;
+  if(role==="coefficient"&&n==="intrinsic_scatter"){
+    el("hint").textContent=reservedCoefficient;
+    return;
+  }
   if(renameFrom!==null){
     if(!parsed||!selectedNames().includes(renameFrom)){el("hint").textContent="The equation changed. Select the name again.";return;}
     if(n!==renameFrom&&selectedNames().includes(n)){el("hint").textContent="That name is already in the equation.";return;}
@@ -264,7 +429,7 @@ el("add").onclick=add;
 el("cancel").onclick=()=>{renameFrom=null;el("insert").hidden=true;source.focus();};
 el("identifier").onkeydown=e=>{if(e.key==="Enter")add();if(e.key==="Escape")el("cancel").click();};
 selector.onchange=init;el("reset").onclick=init;
-for(const input of [source,el("target"),...document.querySelectorAll(".options input,.options select,.checks input")]) input.addEventListener("input",update);
+for(const input of [source,el("target"),...document.querySelectorAll(".options input,.options select,.options textarea,.checks input")]) input.addEventListener("input",update);
 async function copy(id,value){
   if(!value)return;
   const label=id==="copy"?el(id).querySelector("span"):el(id);

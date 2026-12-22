@@ -7,7 +7,7 @@
 
 AstraFit is a general-purpose statistical toolkit for fitting and comparing **multivariable nonlinear** relations in the presence of **heterogeneous and asymmetric measurement uncertainties**, **intrinsic scatter** and **physical constraints** on latent quantities.
 
-https://github.com/user-attachments/assets/33feb491-b2cc-4bfa-90cf-6a4bcf3912d6
+[![AstraFit nonlinear fit walkthrough. Open the MP4 video.](docs/assets/astrafit-walkthrough.gif)](docs/assets/astrafit-walkthrough.mp4)
 
 ### Contents
 
@@ -46,9 +46,6 @@ y = (a + b x_1)\exp(-c x_2^2) + d x_3 + \epsilon,
 $$
 
 Here `x_1`, `x_2` and `x_3` are data columns. AstraFit infers `a`, `b`, `c` and `d` as coefficients. Leave $\epsilon$ out of the string because AstraFit estimates $\sigma_{\mathrm{int}}$ during fitting.
-
-For stricter input checks, pass `parameters=["a", "b", "c", "d"], strict_names=True`.
-Missing indexed predictors such as `x3` and `x_3` raise an error by default.
 
 You can also use `af.simplify()` to reduce a longer expression to the same relation.
 
@@ -123,14 +120,6 @@ In Jupyter, put `result.summary()` at the end of a cell for formatted tables. Ch
 
 The estimated intrinsic scatter is **0.110 ± 0.015**, close to the simulated value of 0.120.
 
-**When scatter is small compared with measurement noise, check the prior.**
-In a [100-seed experiment](docs/validation.md) with true scatter 0.02 and response
-error 0.1, the default MAP median was 0.0506. Only 73 of 100 nominal 95% local
-intervals covered the truth. Set `scatter_median` in response units, compare
-choices with `result.sensitivity(...)`, or test a known `fixed_scatter`.
-The [prior study](docs/scatter-priors.md) compares ten choices, including
-`scatter_prior="half_cauchy"` with a scale set by `scatter_median`.
-
 | Parameter | Simulated | Estimate | Local standard error |
 |---|---:|---:|---:|
 | $a$ | 1.500 | 1.502 | 0.034 |
@@ -138,6 +127,8 @@ The [prior study](docs/scatter-priors.md) compares ten choices, including
 | $c$ | 0.800 | 0.842 | 0.037 |
 | $d$ | 1.600 | 1.618 | 0.049 |
 | $\sigma_{\mathrm{int}}$ | 0.120 | 0.110 | 0.015 |
+
+When scatter is small compared with measurement noise, the default lognormal prior can pull the estimate upward. You can [compare priors](docs/api.md#scatter-and-prior-sensitivity) with `result.sensitivity(...)`. For [`scatter_prior="half_cauchy"`](docs/scatter-priors.md), set the scale with `scatter_median` in the units of $y$.
 
 | Result | Python |
 |---|---|
@@ -196,17 +187,21 @@ fits.pareto_front("bic")
 
 ## Resources
 
-- [Uncertainty intervals](docs/sampling.md) covers bootstrap refits, joint posterior sampling and predictive simulation.
-- [Observational data](docs/observation.md) covers response limits, robust scatter and calibrated Gaussian mixtures.
-- [Comparing equations](docs/comparison.md) covers parallel fits, local checkpoints, nested validation and selection stability.
-- [Equation domains](docs/domains.md) explains conservative symbolic simplification.
-- [Simulation results](docs/validation.md), [interval coverage](docs/extended.md) and [changes since v0.1.0](CHANGELOG.md) describe validation and compatibility.
-- [Offline fit builder](website/README.md) generates Python code locally.
-
 - [Example notebook](examples/getting_started.ipynb) · [Synthetic data](examples/synthetic_data.csv) · [Generation script](examples/generate_data.py)
 - [API guide](docs/api.md) covers inputs, priors, fixed coefficients, linear constraints, predictions and ranking criteria.
 - [Statistical method](docs/method.md) explains the likelihood, numerical integration, uncertainty estimates and limitations.
 - [Quickstart](examples/quickstart.py) and [PySR workflow](examples/search.py) are runnable scripts. The [optional SRBH check](examples/check_srbh.py) requires a separate data release.
+- [Offline fit builder](website/README.md) generates Python code for your own equation and data.
+
+<details>
+<summary>More guides and validation results</summary>
+
+- [Uncertainty intervals](docs/sampling.md) covers bootstrap refits, posterior sampling and prediction with parameter uncertainty.
+- [Observational data](docs/observation.md) covers upper and lower limits, robust scatter and Gaussian mixtures.
+- [Comparing equations](docs/comparison.md) covers parallel fits, checkpoints, nested validation and selection stability. [Equation domains](docs/domains.md) explains when simplification is safe.
+- [Simulation results](docs/validation.md) · [Interval coverage](docs/extended.md) · [Scatter priors](docs/scatter-priors.md) · [Changes since v0.1.0](CHANGELOG.md)
+
+</details>
 
 <details>
 <summary>Import equations from PySR</summary>
@@ -218,6 +213,7 @@ fits.pareto_front("bic")
 <details>
 <summary>Assumptions and limitations</summary>
 
+- Missing indexed predictors such as `x3` and `x_3` raise an error. To check custom names, declare the coefficients with `parameters=["a", "b", "c", "d"]` and set `strict_names=True`.
 - AstraFit 1.0.0 fits one continuous response. The default maximum a posteriori
   (MAP) fit uses priors. Choose scales appropriate to your units.
 - The default predictor population is Gaussian before truncation. Measurement errors

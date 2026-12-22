@@ -35,23 +35,78 @@
         <div class="grid labels"><span>Name</span><span>Role</span><span>Error bars</span><span>Min</span><span>Max</span></div>
         <div id="variables"></div>
         <p class="note">Limits constrain true predictor values or bound coefficients. Leave a limit empty for no bound.</p>
+        <details id="coefficient-options" data-search="initial values, fixed coefficients, priors, normal mean and SD">
+          <summary>Coefficient settings</summary>
+          <div id="coefficients"></div>
+          <p class="note">Leave fields blank for automatic starts and free coefficients. A fixed value replaces a start, bounds and a prior. Clear those fields before fixing a coefficient.</p>
+          <p class="note" id="coefficientNote">MAP uses normal priors with mean 0 and SD 10 by default. Bounds truncate each prior. <a href="api.html#specify-and-fit-an-equation">Coefficient options</a></p>
+        </details>
       </section>
-      <section id="fit-options" data-search="fixed_scatter, strict_names, robust intrinsic scatter and response censoring.">
+      <section id="fit-options" data-search="fixed_scatter, strict_names, robust intrinsic scatter, GaussianMixture and response censoring.">
         <h2><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="6" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg>Fit options</h2>
         <div class="options">
           <label class="full">CSV path<input id="path" placeholder="data.csv" spellcheck="false"></label>
           <label>Estimator<select id="estimator"><option value="map">MAP</option><option value="ml">Maximum likelihood</option></select></label>
           <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="tangent">Tangent</option></select></label>
-          <label>Predictor population<select id="population"><option value="full">Full covariance</option><option value="diagonal">Diagonal</option></select></label>
-          <label id="sampleLabel">Quadrature samples<select id="samples"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
+          <label>Predictor population<select id="population"><option value="full">Full covariance</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed Gaussian mixture</option></select></label>
           <label>Cross-validation<select id="cv"><option value="">Off</option><option value="3">3 folds</option><option value="5">5 folds</option><option value="10">10 folds</option></select></label>
-          <label>Fixed intrinsic scatter<input id="fixedScatter" inputmode="decimal" placeholder="Estimate from data" autocomplete="off"></label>
+        </div>
+        <div id="mixtureFields" class="options" hidden>
+          <p class="full note">Enter calibrated values as JSON arrays in the displayed order of noisy predictors. Recheck the order after renaming variables. <a href="observation.html#calibrated-predictor-mixtures">Mixture guide</a></p>
+          <div class="full">Predictor order &nbsp;<code id="mixtureNames"></code></div>
+          <label class="full">Component weights<textarea id="mixtureWeights" rows="1" spellcheck="false"></textarea></label>
+          <label class="full">Mean vectors<textarea id="mixtureMeans" rows="2" spellcheck="false"></textarea></label>
+          <label class="full">Covariance matrices<textarea id="mixtureCovs" rows="3" spellcheck="false"></textarea></label>
+        </div>
+        <details id="optimizer" data-search="Sobol samples seed starts max_iter prefit statistics optimizer">
+          <summary>Optimization &amp; integration</summary>
+          <div class="options">
+            <label>Starting points<input id="starts" inputmode="numeric" value="1"></label>
+            <label>Max iterations per start<input id="maxIter" inputmode="numeric" value="600"></label>
+            <label>Quadrature samples<select id="samples"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
+            <label>Random seed<input id="seed" inputmode="numeric" value="42"></label>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" id="prefit" checked>Least-squares prefit</label>
+            <label><input type="checkbox" id="statistics" checked>Compute model scores</label>
+          </div>
+          <p class="note">Tangent fits can still use quadrature for asymmetric errors and constraints. The seed applies to integration, optimizer starts and interval simulations. Cross-validation uses its own default seed.</p>
+        </details>
+        <details id="observation-options" data-search="robust outliers censoring upper lower limits">
+          <summary>Outliers &amp; response limits</summary>
+          <div class="options">
           <label>Outlier probability<input id="outlierProb" inputmode="decimal" placeholder="Optional, e.g. 0.05" autocomplete="off"></label>
           <label>Outlier width ratio<input id="outlierRatio" inputmode="decimal" placeholder="Optional, e.g. 5" autocomplete="off"></label>
           <label class="full">Response censoring column<input id="censoring" placeholder="Optional, e.g. status" spellcheck="false"></label>
+          </div>
+          <p class="note">For outliers, enter both a probability and a width ratio. The censoring column accepts detected, upper or lower. Limits need symmetric response errors and each training split needs a detection. <a href="observation.html">Observational data</a></p>
+        </details>
+      </section>
+      <section id="scatter-options" data-search="scatter_prior half_cauchy half-Cauchy lognormal scatter_median scale scatter_log_sd prior sensitivity fixed_scatter">
+        <div class="between"><h2>Intrinsic scatter</h2><a href="scatter-priors.html">Choosing a prior</a></div>
+        <div class="options">
+          <label>Fixed intrinsic scatter<input id="fixedScatter" inputmode="decimal" placeholder="Estimate from data" autocomplete="off"></label>
+          <label id="priorLabel">Scatter prior<select id="scatterPrior"><option value="lognormal">Lognormal (default)</option><option value="half_cauchy">Half-Cauchy</option></select></label>
+          <label id="medianLabel"><span id="scaleTitle">Prior median</span><input id="scatterMedian" inputmode="decimal" value="0.4" aria-describedby="scatterHelp"></label>
+          <label id="logSDLabel">SD of log scatter<input id="scatterLogSD" inputmode="decimal" value="1"></label>
         </div>
-        <p class="note">Leave scatter blank to estimate it. To allow outliers, enter both a probability and a width ratio. Zero scatter requires positive response errors on every row.</p>
-        <p class="note">For censoring, use detected, upper or lower in the status column. Enter limits in the response column with symmetric errors. Include at least one detection. <a href="method.html">Read the method</a></p>
+        <p class="note" id="scatterHelp" aria-live="polite"></p>
+        <div class="checks" id="priorChecks">
+          <label class="full"><input type="checkbox" id="sensitivity">Compare scatter priors at the same median</label>
+        </div>
+      </section>
+      <section id="intervals" data-search="bootstrap posterior MCMC sample_posterior credible predictive intervals diagnostics">
+        <div class="between"><h2>Uncertainty intervals</h2><a href="sampling.html">Sampling guide</a></div>
+        <div class="options">
+          <label>Method<select id="uncertainty"><option value="off">Local errors only</option><option value="bootstrap">Pairs bootstrap</option><option id="posteriorChoice" value="posterior">Joint posterior</option></select></label>
+          <label id="levelLabel" hidden>Interval level<input id="level" value="0.95" inputmode="decimal"></label>
+          <label id="resamplesLabel" hidden>Bootstrap refits<input id="resamples" value="500" inputmode="numeric"></label>
+          <label id="chainsLabel" hidden>Chains<input id="chains" value="4" inputmode="numeric"></label>
+          <label id="drawsLabel" hidden>Retained draws per chain<input id="draws" value="1000" inputmode="numeric"></label>
+          <label id="warmupLabel" hidden>Warmup per chain<input id="warmup" value="500" inputmode="numeric"></label>
+          <label id="predictionLabel" class="full" hidden>Predictive intervals at the supplied inputs<select id="intervalKind"><option value="">Off</option><option value="signal">Mean signal</option><option value="true">True response with intrinsic scatter</option><option value="measured">Measured response with scatter and noise</option></select></label>
+        </div>
+        <p class="note" id="intervalHelp" aria-live="polite"></p>
       </section>
       <section id="script-outputs">
         <h2>Include in the script</h2>
@@ -60,7 +115,12 @@
           <label><input type="checkbox" id="latex">LaTeX with errors</label>
           <label><input type="checkbox" id="stats">Fit statistics</label>
           <label><input type="checkbox" id="predict">Fitted predictions</label>
+          <label><input type="checkbox" id="diagnostics">Fit diagnostics</label>
+          <label><input type="checkbox" id="latent">Latent predictor estimates</label>
+          <label><input type="checkbox" id="checkIntegration">Check integration</label>
+          <label><input type="checkbox" id="residualPlot">Residual plot</label>
         </div>
+        <p class="note">The builder fits one equation. For equation discovery, parallel fits and nested validation, see <a href="comparison.html">Comparing equations</a>.</p>
       </section>
     </div>
     <div class="output" id="output">
@@ -73,10 +133,10 @@
       <div id="status" aria-live="polite"></div>
       <p class="privacy"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Code only. Your data stays on your machine.</p>
       <details id="use-code"><summary>How to use this code</summary>
-        <p>Copy it into a Python script or notebook with <a href="guide.html#install">AstraFit installed</a>. Set the CSV path relative to your working directory. For the notebook example, put the <a href="examples/synthetic_data.csv" download>example CSV</a> beside your script.</p>
+        <p>Run the code with <a href="guide.html#install">AstraFit installed</a>. Set the CSV path relative to your working directory. The notebook preset looks for the <a href="examples/synthetic_data.csv" download>example CSV</a> there and in the examples folder.</p>
         <p>Choose <b>Mixed</b> to combine symmetric and asymmetric errors in one column. Set both asymmetric widths to zero for an exact value, or leave both blank to use the symmetric width.</p>
         <p>Check the assigned roles, especially for new names. The script declares the coefficient names and enables strict name checking. AstraFit checks your data when you run the script.</p>
       </details>
     </div>
   </div>
-</main><script src="formula.js"></script><script src="builder.js"></script>
+</main><script src="formula.js"></script><script src="mixture.js"></script><script src="builder.js"></script>
