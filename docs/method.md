@@ -16,8 +16,8 @@ y_* = f_\theta(\xi)+\epsilon,\qquad
 \epsilon\sim{\cal N}(0,s^2).
 $$
 
-$H$ is the intersection of the requested linear intervals in physical
-predictor units. Its population probability divides the density for every
+$H$ is the intersection of linear intervals, complements of open
+exclusions and any domain predicate in physical predictor units. Its population probability divides the density for every
 row. A contrast can include exact covariates. An exact measurement in an
 otherwise noisy column fixes that component for the row and informs the
 population fit. There is no per-observation optimization over $\xi$.
@@ -94,11 +94,61 @@ to assess integration error. A finite set of draws cannot certify well-defined
 moments of a function with a pole. Choose constraints and starting values
 so the equation has a valid domain. Review poor effective sample counts.
 
+## Gaps and callable support
+
+Let $p$ be the untruncated population density, $L_x$ the predictor
+measurement likelihood and $L_y$ the conditional response likelihood
+including measurement covariance. Define
+
+$$
+A=\int_H p,\qquad B=\int_H p L_x,\qquad C=\int_H p L_x L_y .
+$$
+
+The row log likelihoods are $\log C-\log A$ (joint),
+$\log B-\log A$ (predictors) and $\log C-\log B$ (conditional).
+The predictive distribution uses the weights of $B$. A fixed mixture
+uses the sum of component integrals with original component probabilities
+for each of $A,B,C$ before division. Its surviving population weights
+are proportional to component probability times allowed mass. Entirely
+exact covariates enter all three integrals as constants. For an exact
+cell in an otherwise uncertain predictor, $B,C$ use the observed value
+and its population density while $A$ integrates that predictor.
+
+For one constrained direction and a Gaussian affine update, sum interval
+probabilities in log space before and after conditioning on the response.
+Combine truncated moments with both within-interval and between-interval
+variance. For numerical integration, draw inside each allowed interval
+combination separately, including its probability in the weight. Sum the
+stratum estimates. A categorical draw selects an interval for analytic
+predictive simulation. Numerical simulation uses the fitted predictor
+weights.
+
+For a domain callback, freeze both Sobol rules in physical space. The
+reference population $q$ is standard normal in training coordinates.
+For $A$ sample the constrained reference. For $B,C$ start with its Gaussian
+conditional distribution given the measurements, retaining the marginal
+measurement density, sequential truncation factors and split-error
+correction. Multiply each rule by the fixed allowed indicator and
+$p(\xi)/q(\xi)$. The density ratio includes all population coordinates,
+even exact cells. This identity follows by substituting $q(p/q)$ for $p$.
+The mask and proposal stay constant as population parameters move.
+Derivatives of the finite sums pass through the log densities, weights
+and response model. A known mixture instead uses each fixed component as
+its own reference. The same fixed method handles dependent projections
+introduced by exclusions. See [numerical checks](domains.md#numerical-checks)
+for failure thresholds and limitations.
+
+Zero-weight rejected points are replaced by supported points before
+equation evaluation, retaining zero weight. Initialization, coefficient
+scaling and rank diagnostics use a supported node or the conditional mean
+of one allowed interval when gaps or a callable restrict the population.
+An average across disjoint intervals need not be a feasible input.
+
 ## Estimation and local errors
 
 Training data determine numerical standardization. The likelihood includes
 the predictor density Jacobian. The initial fit uses least squares. With
-active bounds, initialization, numerical coefficient scaling and tangent
+linear bounds alone, initialization, numerical coefficient scaling and tangent
 expansion use predictor posterior means under a reference standard normal
 in training coordinates. Exact cells remain fixed. We express the tangent
 relative to measured inputs for noise conditioning. Direct integration

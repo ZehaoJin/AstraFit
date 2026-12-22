@@ -30,6 +30,8 @@ def _digest(value):
 
 def _signature(x):
     # Preserve order, tuple vs list (split error bars), and non-string keys.
+    if callable(x):
+        raise TypeError("Checkpointing does not support domain callbacks or callable priors")
     if is_dataclass(x):
         return [type(x).__qualname__, [[f.name, _signature(getattr(x, f.name))] for f in fields(x)]]
     if isinstance(x, dict):

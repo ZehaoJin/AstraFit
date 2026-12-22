@@ -112,6 +112,35 @@ AstraFit fits the coefficients and intrinsic scatter together. PyTorch computes 
 
 Fits use the CPU by default. With an NVIDIA GPU and CUDA-enabled PyTorch, pass [`device="cuda"`](docs/api.md#cpu-and-nvidia-cuda) to `af.fit()` or `models.fit()`. Both use double precision.
 
+### Restrict true predictors
+
+Combine inclusive `constraints`, open gaps in `exclude` and a Boolean
+`domain` in original units. A true value of 0.4 or 0.6 is allowed by
+`exclude={"x_1": [(0.4, 0.6)]}`. An uncertain measurement of 0.5 stays
+in the likelihood. An exact one raises an error.
+
+For example, this specification also requires the first two predictors
+to lie inside a disk. Use it with data that obey these physical assumptions.
+
+```python
+def physical_domain(x):
+    return (x["x_1"]**2 + x["x_2"]**2 <= 1) & (x["x_3"] > 0)
+
+restricted = af.Model(
+    "a + b*x_1 + x_2**2 + x_3",
+    constraints={"x_3": (0, 1)},
+    exclude={"x_1": [(0.4, 0.6)], "x_2": [(-2, -1), (1, 2)]},
+    domain=physical_domain,
+    bounds={"b": (0, None)},
+)
+```
+
+See the [runnable example](examples/physical_domain.py) for a synthetic
+fit with gaps inside the disk. New restrictions select quadrature where
+needed. Use deterministic pointwise PyTorch predicates and check support,
+sample counts and sensitivity to integration settings in the
+[domain guide](docs/domains.md).
+
 ## Get Fitting Results
 
 ```python

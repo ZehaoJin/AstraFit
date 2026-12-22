@@ -11,6 +11,7 @@ import torch
 
 from .data import resolve_device, tensor
 from .engine import InvalidTangent
+from .support import LowSupport
 from .population import GaussianMixture
 from .integration import LOG2PI, normal_logpdf
 
@@ -49,6 +50,8 @@ class Options:
     priors: dict = field(default_factory=dict)
     reference: dict = field(default_factory=dict)
     constraints: tuple = ()
+    exclude: dict | None = None
+    domain: Callable | None = None
     eta: float = 2.0
     scatter_median: float = 0.4
     scatter_log_sd: float = 1.0
@@ -68,6 +71,8 @@ class Options:
 
     def __post_init__(self):
         self.device = str(resolve_device(self.device))
+        if self.domain is not None and not callable(self.domain):
+            raise TypeError("domain must be a callable on named predictor tensors")
         if not isinstance(self.starts, int) or self.starts < 1:
             raise ValueError("starts must be a positive integer")
         if self.fixed_scatter is not None:
@@ -382,7 +387,7 @@ class Problem:
             step = tensor(x, device=start.device).requires_grad_(True)
             try:
                 loss = self.objective(start + scale * step, regularize)
-            except InvalidTangent:
+            except (InvalidTangent, LowSupport):
                 if not np.any(x):
                     raise
                 return 1e100, np.zeros_like(x)

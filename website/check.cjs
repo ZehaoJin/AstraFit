@@ -26,6 +26,15 @@ function copy(id){assert.equal(el(id).disabled,false);el(id).onclick();return cl
 function script(){const code=copy("copy");scripts.push(code);return code;}
 assert.match(script(),/constraints=\{"x_3": \(0, 1\)\}/);
 assert.match(script(),/strict_names=True/);
+el("domain").value="disk";el("exclude").value='{"x_1":[[0.4,0.6]],"x_2":[[null,-1],[1,2]]}';
+run("generate()");
+assert.match(script(),/def physical_domain\(x\):/);
+assert.match(script(),/domain=physical_domain,/);
+assert.match(script(),/exclude=\{"x_1": \[\(0.4, 0.6\)\], "x_2": \[\(None, -1\), \(1, 2\)\]\}/);
+for(const value of ['{"x_1":[[2,1]]}','{"y":[[0,1]]}','{"a":[[1,2]]}','{"x_2":[["code()",1]]}',"not JSON"]){
+  el("exclude").value=value;run("generate()");assert.equal(el("copy").disabled,true);
+}
+run("init()");
 assert.match(script(),/scatter_prior="lognormal",\s+scatter_median=0.4,\s+scatter_log_sd=1,/);
 assert.doesNotMatch(script(),/statistics=False|prefit=False/);
 assert.doesNotMatch(script(),/fixed_scatter|robust=|censoring=/);

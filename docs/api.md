@@ -1,4 +1,4 @@
-# AstraFit 1.1 API guide
+# AstraFit 1.2 API guide
 
 All public objects are available from `import astrafit as af`.
 
@@ -44,7 +44,7 @@ correlations describe the underlying predictors.
 ## Specify and fit an equation
 
 `af.Model(equation, target="y", parameters=None, strict_names=False, initial=None, fixed=None,
-bounds=None, priors=None, constraints=None, complexity=None)` creates an
+bounds=None, priors=None, constraints=None, exclude=None, domain=None, complexity=None)` creates an
 unfitted specification. `model.fit(data, errors=None, **options)` returns a
 `FitResult`. The convenience functions `af.fit(equation, data, ...)` and
 `af.general_fit(equation, data, ...)` fit one equation directly.
@@ -71,6 +71,13 @@ unfitted specification. `model.fit(data, errors=None, **options)` returns a
   Active contrasts must be linearly independent after conditioning on exact
   coordinates. Bounds apply to true predictors, including measured values
   inconsistent with a bound if their error allows the required correction.
+- `exclude={"x": [(None, -1), (0.4, 0.6)]}` removes open intervals in
+  physical predictor units. Endpoints remain eligible. The same mapping
+  works on a model, a fit or an equation library.
+- `domain=physical_domain` takes a trusted function on a dictionary of
+  predictor tensors and returns a Boolean tensor with the same shape and
+  device as one predictor. Use only equation predictors and fixed constants.
+  See [physical domains](domains.md) for examples, restrictions and diagnostics.
 - `priors={"a": (mean, sd)}` specifies a normal prior, truncated and
   normalized automatically for coefficient bounds. A custom
   `af.Prior(logpdf)` receives a scalar torch tensor in original units.
@@ -103,7 +110,7 @@ options are supplied to `fit` directly.
 | `fixed_scatter`, `scatter_prior` | None | Known scatter or a prior (`"lognormal"`, `"half_cauchy"`, or `af.Prior`) |
 | `robust` | None | Contamination probability and width ratio |
 | `censoring` | None | Event labels or column name |
-| `integration` | `"tangent"` | Local linearization or direct `"quadrature"` |
+| `integration` | `"tangent"` | Local linearization or direct `"quadrature"`. With exclude or domain, quadrature is selected automatically and explicit tangent is rejected |
 | `samples`, `seed` | 512, 42 | Sobol sample count (power of two) and scrambling seed |
 | `statistics` | True | Fit auxiliary models for comparison criteria |
 | `cv` | None | Number of folds or explicit fold labels |
@@ -175,7 +182,7 @@ for what the timings include.
   ML components and evidence terms when computed.
 - `diagnostics` includes the solver message, scaled gradient, iteration count,
   boundary and curvature diagnostics, coefficient Jacobian rank at fitted
-  latent means, tangent discrepancy, integration sample count and warnings.
+  latent means or supported anchors, tangent discrepancy, integration sample count and warnings.
 
 ### LaTeX equations
 
@@ -335,7 +342,7 @@ splits. Check `search_archive` and `lineage` for imported PySR candidates.
 The [domain guide](domains.md) explains when simplification keeps original
 operations. Inspect `diagnostics["coefficient_condition"]`, the singular
 value ratio of the column-normalized coefficient Jacobian at fitted latent
-means. Above one million or at rank deficiency, `weak_direction` gives
+means (supported anchors for disconnected support). Above one million or at rank deficiency, `weak_direction` gives
 a local perturbation of free coefficients with small first-order change
 in the mean, scaled to maximum absolute entry one. Its sign is arbitrary.
 For multiple weak directions it shows only one. A finite small ratio

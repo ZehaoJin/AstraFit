@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "astrafit"
-version = "1.1.0"
+version = "1.2.0"
 description = "A Statistical Toolkit for Regression Analysis with measurement errors and intrinsic scatter"
 authors = [{name = "Zehao Jin"}]
 keywords = ["regression", "measurement errors", "intrinsic scatter", "model selection"]

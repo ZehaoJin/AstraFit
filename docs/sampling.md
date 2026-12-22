@@ -108,6 +108,11 @@ median and upper quantiles in input row order. Pass options after
 just as for `fit.predict`. For each parameter draw, new inputs condition
 the latent predictors without reweighting the fitted parameter distribution.
 Each row gets one independent conditional simulation per draw.
+With exclusions, analytic simulation selects an allowed interval by its
+conditional mass before sampling within it. A callable domain uses the
+same restricted numerical rule as the fit. A posterior trial that cannot be
+resolved by the fixed rule can halt sampling. Increase the grid and refit.
+See [physical support](domains.md) for integration limitations.
 
 | Kind | Sources of variation |
 |---|---|

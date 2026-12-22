@@ -348,6 +348,11 @@ def limits(obs, constraints, center, scale):
             w[list(obs.active)] = 0
             shift = obs.values[:, :-1] @ w + center @ h
             bounds.append((h * scale, b.lower - shift, b.upper - shift))
+    validate_contrasts(obs, bounds)
+    return bounds
+
+
+def validate_contrasts(obs, bounds):
     if len(bounds) > 1:
         H = torch.stack([b[0] for b in bounds])
         if torch.linalg.matrix_rank(H) < len(bounds):
@@ -359,4 +364,3 @@ def limits(obs, constraints, center, scale):
             G = H[:, mask]
             if G.numel() and torch.linalg.matrix_rank(G) < G.any(1).sum():
                 raise ValueError("Latent contrasts are dependent after fixing exact cells")
-    return bounds

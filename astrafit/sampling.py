@@ -149,6 +149,13 @@ def _latent(m, mu, cov, rng):
         h, lo, hi = m.bounds[0]
         v = C @ h
         sd = (v @ h).clamp_min(0).sqrt()
+        if m.region is not None:
+            probs = m.region.probabilities(mean @ h, v @ h).softmax(0)
+            u = tensor(rng.random(m.n), device=m.device)
+            cell = (probs.cumsum(0) <= u).sum(0).clamp_max(len(probs) - 1)
+            rows = torch.arange(m.n, device=m.device)
+            lo, hi = [torch.stack([b[0][j] for b, _, _ in m.region.cells])[cell, rows]
+                      for j in (1, 2)]
         ix = sd > 0
         offset = mean[ix] @ h
         a, b = ((end[ix] - offset) / sd[ix] for end in (lo, hi))
@@ -175,7 +182,7 @@ def _draw_response(m, state, kind, rng):
     NumPy owns the seeded random stream on both CPU and CUDA.
     """
     coeff, s, mu, cov = state
-    if m.mixture and mu is None:
+    if m.mixture and mu is None and m.fixed_rule is None:
         logw, means, covs = m.component_prior()
         hosts = torch.stack([m.hosts(a, b)[0] for a, b in zip(means, covs)])
         cumulative = torch.softmax(hosts + logw, 0).cumsum(0)

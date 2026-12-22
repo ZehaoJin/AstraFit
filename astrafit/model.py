@@ -8,6 +8,7 @@ import torch
 
 from .data import Observations, as_bounds
 from .engine import Regression
+from .support import exclusions
 from .inference import (
     Options, Prior, Problem, SCATTER, ScatterInterpolationError, coefficient_jacobian,
 )
@@ -101,6 +102,8 @@ class Model:
         bounds=None,
         priors=None,
         constraints=None,
+        exclude=None,
+        domain=None,
         complexity=None,
     ):
         self.equation = equation
@@ -112,6 +115,8 @@ class Model:
         self.bounds = bounds
         self.priors = priors
         self.constraints = constraints
+        self.exclude = exclude
+        self.domain = domain
         self.complexity = complexity
         if complexity is not None and (not math.isfinite(complexity) or complexity < 0):
             raise ValueError("Complexity must be a nonnegative finite number")
@@ -135,10 +140,16 @@ class Model:
             self.parameters,
             strict_names=kwargs.pop("strict_names", self.strict_names),
         )
-        for key in ("initial", "fixed", "bounds", "priors", "constraints"):
+        for key in ("initial", "fixed", "bounds", "priors", "constraints", "exclude", "domain"):
             if key not in kwargs and getattr(self, key) is not None:
                 kwargs[key] = getattr(self, key)
         kwargs["constraints"] = as_bounds(kwargs.get("constraints"))
+        kwargs["exclude"] = exclusions(kwargs.get("exclude"), formula.variables)
+        if kwargs["exclude"] or kwargs.get("domain") is not None:
+            # A local tangent can join disconnected regions through a pole.
+            if kwargs.get("integration", "quadrature") == "tangent":
+                raise ValueError("Use integration='quadrature' with exclude or domain")
+            kwargs.setdefault("integration", "quadrature")
         fixed = kwargs.get("fixed", {})
         free = [name for name in formula.params if name not in fixed]
         kwargs["initial"] = _vector(kwargs.get("initial"), free)
@@ -356,7 +367,8 @@ class FitResult:
         weak_direction = {}
         if problem.free:
 
-            latent_tensor = torch.as_tensor(self.latent_means.to_numpy(), device=model.device)
+            latent_tensor = (model.anchor if model.region is not None else
+                             torch.as_tensor(self.latent_means.to_numpy(), device=model.device))
             jac = coefficient_jacobian(problem, latent_tensor, fit.z[: len(problem.free)])
             if torch.isfinite(jac).all():
                 # Normalize columns so that changing coefficient units cannot
@@ -374,7 +386,8 @@ class FitResult:
                     )
             if rank < len(problem.free):
                 warnings.append(
-                    "Coefficient Jacobian is rank deficient at predictor posterior means"
+                    "Coefficient Jacobian is rank deficient at " +
+                    ("supported anchors" if model.region is not None else "predictor posterior means")
                 )
             elif condition > 1e6:
                 warnings.append("Nearly dependent coefficient effects. Inspect weak_direction")
@@ -386,6 +399,10 @@ class FitResult:
             warnings.append("Check tangent approximation with integration='quadrature'")
         if ess is not None and ess < 0.1 * model.options.samples:
             warnings.append("Low effective sample count. Check integration with more samples")
+        support = model.support_diagnostics(*fit.args[2:])
+        prior_ess = support.get("min_population_effective_samples")
+        if prior_ess is not None and prior_ess < 0.1 * model.options.samples:
+            warnings.append("Low population effective sample count. Check support and refit with more samples")
         if problem.fit_scatter and self.intrinsic_scatter <= float(model.ym.median()):
             warnings.append("Scatter is below typical measurement noise. Check prior sensitivity")
         self.diagnostics = dict(
@@ -415,6 +432,7 @@ class FitResult:
             max_tangent_error=tangent,
             min_effective_samples=ess,
             integration_samples=model.options.samples if model.grid else 0,
+            **support,
             warnings=warnings,
         )
         self.cv = None
@@ -484,7 +502,7 @@ class FitResult:
         for seed in seeds:
             options = replace(m.options, samples=samples, seed=seed, integration="quadrature")
             engine = Regression(m.formula, m.data, options, training=m)
-            report = engine.evaluate(*self._args, report=True)[2]
+            joint, _, report = engine.evaluate(*self._args, report=True)
             alt = report["predictions"]
             rows.append(
                 dict(
@@ -497,6 +515,9 @@ class FitResult:
                     .abs()
                     .max(),
                     min_effective_samples=report["min_effective_samples"],
+                    **(dict(delta_joint_nll=-float(joint.detach().mean()) + self.joint_log_likelihood / m.n,
+                            **engine.support_diagnostics(*self._args[2:]))
+                       if engine.region is not None else {}),
                 )
             )
         return pd.DataFrame(rows)

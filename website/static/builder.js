@@ -37,6 +37,7 @@ function init() {
     estimator:"map",population:"full",cv:"",device:"cpu",deviceIndex:"",
     samples:"512",starts:"1",maxIter:"600",seed:"42",
     fixedScatter:"",outlierProb:"",outlierRatio:"",censoring:"",
+    exclude:"",domain:"",
     mixtureWeights:"",mixtureMeans:"",mixtureCovs:"",
     scatterPrior:"lognormal",scatterMedian:"0.4",scatterLogSD:"1",
     uncertainty:"off",level:"0.95",resamples:"500",chains:"4",draws:"1000",warmup:"500",intervalKind:""
@@ -216,10 +217,34 @@ function addIntervals(lines,seed,response,free){
   }
   if(posterior)lines.push("else:",'    print("Review convergence warnings before using intervals.")');
 }
+function exclusionCode(predictors){
+  if(!val("exclude"))return "";
+  let data;
+  try{data=JSON.parse(val("exclude"));}catch{throw Error("Enter excluded intervals as JSON.");}
+  if(!data||Array.isArray(data)||typeof data!=="object")
+    throw Error("Map predictor names to lists of excluded intervals.");
+  const entries=Object.entries(data).map(([name,pairs])=>{
+    if(!predictors.includes(name)||!Array.isArray(pairs)||!pairs.length)
+      throw Error("Supply a nonempty interval list for each selected predictor with gaps.");
+    const holes=pairs.map(pair=>{
+      if(!Array.isArray(pair)||pair.length!==2||pair.some(x=>x!==null&&!Number.isFinite(x))||
+         (pair[0]??-Infinity)>=(pair[1]??Infinity)||pair.every(x=>x===null))
+        throw Error("Use increasing numeric pairs, with null for an unbounded side.");
+      return "("+pair.map(x=>x===null?"None":String(x)).join(", ")+")";
+    });
+    return quote(name)+": ["+holes.join(", ")+"]";
+  });
+  return entries.length?"{"+entries.join(", ")+"}":"";
+}
 function buildScript(){
   const response=val("target");
   const selected=selectedNames();
   const predictors=selected.filter(n=>rows.get(n).role==="predictor");
+  const gaps=exclusionCode(predictors), disk=val("domain")==="disk";
+  if(disk&&!["x_1","x_2","x_3"].every(k=>predictors.includes(k)))
+    throw Error("The example domain requires predictors x_1, x_2 and x_3.");
+  if((gaps||disk)&&val("integration")!=="quadrature")
+    throw Error("Select Quadrature for exclusions or a physical domain.");
   const params=selected.filter(n=>rows.get(n).role==="coefficient");
   if(params.includes("intrinsic_scatter"))throw Error(reservedCoefficient);
   if(!val("path"))throw Error("Enter a CSV path in Fit options.");
@@ -269,6 +294,7 @@ function buildScript(){
   lines.push("import pandas as pd","import astrafit as af","","columns = [",...cols,"]");
   if(example)lines.push('path = Path("synthetic_data.csv")','if not path.exists():','    path = Path("examples") / path');
   lines.push("data = pd.read_csv("+(example?"path":quote(val("path")))+", usecols=columns)","",
+    ...(disk?["def physical_domain(x):",'    return (x["x_1"]**2 + x["x_2"]**2 <= 1) & (x["x_3"] > 0)',""]:[]),
     "equation = "+quote(val("equation")),"result = af.fit(","    equation, data,",
     "    target="+quote(response)+",","    parameters=["+params.map(quote).join(", ")+"],");
   const extra=(k,v)=>lines.push("    "+k+"="+v+",");
@@ -285,6 +311,8 @@ function buildScript(){
   if(probability!==null)extra("robust","("+probability+", "+ratio+")");
   if(status)extra("censoring",quote(status));
   if(constraints.length)extra("constraints","{"+constraints.join(", ")+"}");
+  if(gaps)extra("exclude",gaps);
+  if(disk)extra("domain","physical_domain");
   if(bounds.length)extra("bounds","{"+bounds.join(", ")+"}");
   extra("estimator",quote(val("estimator")));
   extra("integration",quote(val("integration")));

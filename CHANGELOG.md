@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0
+
+- Combine `constraints`, open `exclude` intervals and trusted `domain`
+  predicates on true predictors in physical units. Coefficient `bounds`
+  remain separate. See the [example](examples/physical_domain.py).
+- Single-axis Gaussian exclusions use normalized interval sums. More
+  general fits integrate over supported points. Callable domains use
+  fixed points with differentiable population weights on CPU or CUDA.
+- Prediction, sampling, refits and comparison carry the restrictions.
+  Checkpoints include exclusions and reject domain callbacks. The
+  [domain guide](docs/domains.md) covers diagnostics and limits.
+- The offline fit builder formats JSON intervals and a disk example.
+
 ## 1.1.0
 
 Existing calls still use CPU. Pass [`device="cuda"`](docs/api.md#cpu-and-nvidia-cuda)

@@ -248,6 +248,7 @@ class EquationLibrary:
             for label, model in self.models.items():
                 key = (
                     simplify(model.equation),
+                    id(model.domain),
                     repr({k: v for k, v in vars(model).items() if k != "equation"}),
                 )
                 rep = keys.setdefault(key, label)
@@ -359,7 +360,10 @@ class EquationLibrary:
             reuse = path is not None and resume and path.exists()
             try:
                 params = kwargs.copy()
-                if "constraints" in params:
+                # Preserve legacy filtering for libraries of bounds alone.
+                # Combined regions must be applicable in their entirety.
+                if ("constraints" in params and not params.get("exclude", model.exclude)
+                        and params.get("domain", model.domain) is None):
                     formula = Formula(model.equation, columns, self.target, model.parameters)
                     active = set(formula.variables)
                     params["constraints"] = [b for b in constraints if set(b.weights) <= active]
@@ -421,6 +425,8 @@ class EquationLibrary:
         """
         if "cv" in kwargs:
             raise ValueError("Use inner_folds and folds for nested validation")
+        if "constraints" in kwargs:
+            kwargs["constraints"] = as_bounds(kwargs["constraints"])
         if penalties is not None:
             if criterion != "cv_nll" or maximize is not None:
                 raise ValueError("Symbolic penalties are tuned by minimum inner cv_nll")

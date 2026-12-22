@@ -8,6 +8,7 @@ import torch
 
 from .data import tensor, limits, DTYPE
 from .population import GaussianMixture, combine_reports
+from .support import FixedRule, prepare
 from .integration import (
     LOG2PI,
     cholesky,
@@ -58,11 +59,16 @@ class Regression:
                 [formula.variables[j] for j in self.cols], device=self.device
             )
         self.parts = []
+        self.region = None
+        self.fixed_rule = None
+        if (options.exclude or options.domain is not None) and options.integration == "tangent":
+            raise ValueError("Use integration='quadrature' with exclude or domain")
         self.affine = formula.affine(self.cols)
         if options.integration not in ("tangent", "quadrature"):
             raise ValueError("integration must be 'tangent' or 'quadrature'")
         if not d:
             self.bounds = limits(data, options.constraints, None, None)
+            prepare(self)
             self.grid = None
             return
         x = self._active_x = self.x.index_select(1, self._columns)
@@ -101,7 +107,10 @@ class Regression:
         self._correction = split_correction(self.xm, self.xp)
         block = data.covariance.index_select(1, self._columns)
         self.S = block.index_select(2, self._columns) / torch.outer(self.scale, self.scale)
-        self.bounds = limits(data, options.constraints, self.center, self.scale)
+        if options.exclude or options.domain is not None:
+            self.region = prepare(self)
+        self.bounds = (self.region.cells[0][0] if self.region is not None else
+                       limits(data, options.constraints, self.center, self.scale))
         # Each linear bound is finite on the same sides for every row.
         # Cache these decisions outside the repeated likelihood evaluations.
         self._finite = [
@@ -113,13 +122,17 @@ class Regression:
             numerical |= self.ym != self.yp
             if self.censored is not None:
                 numerical |= self.censored != 0
-        if len(self.bounds) > 1 or (not self.affine and options.integration == "quadrature"):
+        fixed_points = self.region is not None and self.region.fixed
+        if (len(self.bounds) > 1 or fixed_points
+                or (not self.affine and options.integration == "quadrature")):
             numerical[:] = True
         numerical = numerical.cpu().numpy()
         self.grid = (
             nodes(d, options.samples, options.seed, device=self.device) if numerical.any() else None
         )
-        if numerical.any() and not numerical.all():
+        if fixed_points:
+            self.fixed_rule = FixedRule(self.region)
+        if numerical.any() and not numerical.all() and self.region is None:
             # The two blocks use identical population coordinates and priors.
             # A split bar on one row must not change the accuracy for other rows.
             indices = [np.flatnonzero(mask) for mask in (~numerical, numerical)]
@@ -135,16 +148,32 @@ class Regression:
         self.beta = torch.linalg.solve(safe, cross.unsqueeze(-1)).squeeze(-1)
         self.removed = (self.beta * cross).sum(1)
 
-    def _at(self, z, coeff):
+    def physical(self, z, *, prior=False):
         raw = self.x[:, None, :].expand(-1, z.shape[1], -1).clone()
-        raw[:, :, self._columns] = torch.where(
-            self._exact[:, None, :], self._active_x[:, None, :], self.center + self.scale * z
+        values = self.center + self.scale * z
+        raw[:, :, self._columns] = values if prior else torch.where(
+            self._exact[:, None, :], self._active_x[:, None, :], values
         )
-        return self.formula(raw, coeff)
+        return raw
+
+    def _at(self, z, coeff):
+        return self.formula(self.physical(z), coeff)
 
     @cached_property
     def anchor(self):
         """Feasible expansion points under a reference N(0,I) in training units."""
+        if self.region is not None:
+            if self.fixed_rule is not None:
+                return self.physical(self.fixed_rule.anchor[:, None])[:, 0]
+            else:
+                _, mean, cov = self.gaussian(torch.zeros_like(self.center), self.eye)
+                if self.grid is None:
+                    z = self.region.moments(mean, cov, anchor=True)
+                    return self.physical(z[:, None])[:, 0]
+                draws, logw = self.region.restrict(*self.region.draw(mean, cov))
+            score = logw - .5 * (draws - self.z[:, None]).square().sum(2)
+            z = draws[torch.arange(self.n, device=self.device), score.argmax(1)]
+            return self.physical(z[:, None])[:, 0]
         if not self.bounds:
             return self.x
         mean = self.hosts(torch.zeros_like(self.center), self.eye, moments=True)[3]
@@ -165,7 +194,7 @@ class Regression:
         # Re-express the same line relative to measured x for noise conditioning.
         return f + (g * (self.x - x).index_select(1, self._columns)).sum(1), g * self.scale
 
-    def hosts(self, mu, T, *, moments=False):
+    def gaussian(self, mu, T):
         A = T + self.S
         L = cholesky(A)
         if L.is_cuda:
@@ -194,6 +223,20 @@ class Regression:
         K = self.eye - B
         C = B @ T @ B.mT + K @ self.S @ K.mT
         C = (C + C.mT) * 0.5
+        return base, m, C
+
+    def hosts(self, mu, T, *, moments=False):
+        if self.fixed_rule is not None:
+            draws, logw = self.fixed_rule.integrate(mu, T)
+            return self._weighted(draws, logw, moments)
+        base, m, C = self.gaussian(mu, T)
+        if self.region is not None:
+            base = base - self.region.gate(mu, T)
+            if self.grid is not None:
+                draws, logw = self.region.restrict(*self.region.draw(m, C))
+                return self._weighted(draws, logw + base[:, None], moments)
+            logp, mean, post = self.region.moments(m, C)
+            return base + logp, m, C, mean, post, None, None
         base = base - prior_gate(mu, T, self.bounds, self.grid, finite=self._finite)
         draws = weights = None
         if self.grid is not None:
@@ -216,10 +259,37 @@ class Regression:
             host, mean, post = base, m, C
         return host, m, C, mean, post, draws, weights
 
+    def _weighted(self, draws, logw, moments):
+        weights = logw.log_softmax(1)
+        mean = post = None
+        if moments:
+            p = weights.exp().unsqueeze(-1)
+            mean = self.z + ((draws - self.z[:, None]) * p).sum(1)
+            diff = draws - mean[:, None]
+            post = diff.mT @ (diff * p)
+        return logw.logsumexp(1), None, None, mean, post, draws, weights
+
+    def support_diagnostics(self, mu, T):
+        if self.region is None:
+            return {}
+        prior_ess = None
+        if self.fixed_rule is not None:
+            gate, ess = self.fixed_rule.mass(mu, T)
+            prior_ess = float(ess.min())
+        elif self.mixture:
+            w, means, covs = self.mixture
+            gates = torch.stack([self.region.gate(m, c) for m, c in zip(means, covs)])
+            gate = torch.logsumexp(w.log()[:, None] + gates, 0)
+        else:
+            gate = self.region.gate(mu, T)
+        return dict(min_log_allowed_mass=float(gate.min()),
+                    min_population_effective_samples=prior_ess,
+                    support_strata=len(self.region.cells))
+
     def host_loss(self, mu, T):
         if self.parts:
             return sum(part.host_loss(mu, T) for part in self.parts)
-        if self.mixture:
+        if self.mixture and self.fixed_rule is None:
             weights, means, covs = self.component_prior()
             hosts = torch.stack([self.hosts(m, c)[0] for m, c in zip(means, covs)])
             return -torch.logsumexp(weights + hosts, 0).sum()
@@ -232,6 +302,7 @@ class Regression:
         if self.bounds:
             gates = torch.stack(
                 [
+                    self.region.gate(m, c) if self.region is not None else
                     prior_gate(m, c, self.bounds, self.grid, finite=self._finite)
                     for m, c in zip(means, covs)
                 ]
@@ -271,9 +342,10 @@ class Regression:
             }
             combined["min_effective_samples"] = results[1][2]["min_effective_samples"]
             return joint, cond, combined
-        if not self.mixture and self.options.robust is None:
+        mixture = self.mixture is not None and self.fixed_rule is None
+        if not mixture and self.options.robust is None:
             return self._component(coeff, s, mu, T, report=report)[:-1]
-        if self.mixture:
+        if mixture:
             logw, means, covs = self.component_prior()
         else:
             logw, means, covs = self.y.new_zeros((1, 1)), [mu], [T]
@@ -285,7 +357,9 @@ class Regression:
         # Robust widths share the same predictor integral. The expansion
         # point and its gradient also do not depend on the mixture component.
         tangent = None
-        if self.d and (self.affine or self.options.integration == "tangent"):
+        if self.d and (self.affine or self.options.integration == "tangent") and not (
+            self.region is not None and self.grid is not None
+        ):
             tangent = self.tangent(coeff)
         for w, m, c in zip(logw, means, covs):
             hosts = self.hosts(m, c, moments=report) if self.d else None
@@ -324,7 +398,9 @@ class Regression:
         if hosts is None:
             hosts = self.hosts(mu, T, moments=report)
         host, m, C, mean, post, draws, weights = hosts
-        direct = draws is not None and self.options.integration == "quadrature" and not self.affine
+        direct = draws is not None and self.options.integration == "quadrature" and (
+            not self.affine or self.region is not None
+        )
         if not direct:
             f, g = self.tangent(coeff) if tangent is None else tangent
             slope = g - self.beta
@@ -341,10 +417,13 @@ class Regression:
                 residual = self.y - u
                 c = v @ h
                 w = (C @ h) @ h
-                gate = interval(m @ h, w, lo, hi, finite=self._finite[0])[0]
-                updated = interval(
-                    m @ h + c * residual / V, w - c.square() / V, lo, hi, finite=self._finite[0]
-                )[0]
+                def log_gate(mean, variance):
+                    if self.region is not None:
+                        return self.region.probabilities(mean, variance).logsumexp(0)
+                    return interval(mean, variance, lo, hi, finite=self._finite[0])[0]
+
+                gate = log_gate(m @ h, w)
+                updated = log_gate(m @ h + c * residual / V, w - c.square() / V)
                 cond = normal_logpdf(residual, V) + updated - gate
             else:
                 cond = self._response(u - self.y, s2 + projected - self.removed, self.ym, self.yp)

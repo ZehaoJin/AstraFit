@@ -1,5 +1,101 @@
 # Equation domains and search templates
 
+## Physical support for true predictors
+
+All three controls intersect. Give limits in the same units as the data.
+Use `bounds` separately to constrain fitted coefficients.
+
+1. Use `constraints={"x_3": (0, 1)}` for closed intervals or
+   `af.Bound`, `af.LowerBound` and `af.UpperBound` for linear contrasts.
+2. Use `exclude={"x_1": [(0.4, 0.6)], "x_2": [(-2, -1), (1, 2)]}`
+   for open intervals. Supply a list of increasing pairs per predictor.
+   Use `None` or signed infinity for an unbounded side. Overlaps merge.
+   Touching gaps retain the shared endpoint for exact measurements.
+   Isolated points have zero Gaussian probability and cannot by themselves
+   support a continuously distributed predictor.
+3. Use `domain` for curves, disconnected regions and logical combinations.
+   Write a function with one argument. For example, the disk and positive
+   third coordinate can be further restricted by two gaps inside the disk.
+
+```python
+import astrafit as af
+
+def physical_domain(x):
+    return (x["x_1"]**2 + x["x_2"]**2 <= 1) & (x["x_3"] > 0)
+
+model = af.Model(
+    "a + b*x_1 + x_2**2 + x_3",
+    constraints={"x_3": (0, 1)},
+    exclude={"x_1": [(0.4, 0.6)], "x_2": [(-0.8, -0.65), (0.65, 0.8)]},
+    domain=physical_domain,
+)
+```
+
+Run [physical_domain.py](../examples/physical_domain.py) with Python
+after installing AstraFit. Add `--device cuda` on a CUDA installation.
+The same keywords work on `fit`, `general_fit` and `EquationLibrary.fit`.
+Model defaults can be overridden at fit time. Refits and forecasts inherit
+the resolved rules. Resupply uncertainties for new observations.
+
+### Callback contract
+
+The dictionary contains only equation predictors, including exact columns.
+Values are double precision PyTorch tensors on the selected device. Operate
+elementwise on arbitrary batch shapes using comparisons, parentheses,
+`&`, `|` and `~`. Return a dense `torch.bool` tensor with exactly the same
+shape and device. Scalar Booleans, numeric masks, reducing over rows and
+moving results to another device are invalid. Exact cells stay fixed in
+the observation integral. An impossible exact row fails. No noisy data are
+clipped or discarded, even when the measurement lies in a gap.
+
+Use trusted code only. No fitted parameters, response, random draws,
+mutable state, in-place operations or dependence on row order are supported.
+AstraFit checks keys, type, device, shape and repeated evaluations, including
+a smaller reordered batch. These checks cannot prove purity. The mask is
+cached during optimization. A refit or prediction can evaluate the callback
+again. Keep any closed-over constants unchanged. JSON checkpoints reject
+callbacks. See [equation comparison](comparison.md).
+
+### Numerical checks
+
+- Exclusions and domains automatically select direct integration where
+  needed. Explicit tangent integration is rejected. One allowed projection
+  with Gaussian errors and an affine relation can still use analytic
+  exclusion probabilities. A mixed numerical block with gaps uses the
+  grid for the entire block.
+- For a grid, `samples` is a power of two per allowed interval combination
+  per component. At most 64 combinations are supported. Cost and memory grow
+  with rows, samples, combinations and mixture components. Prefer intervals
+  to masks for narrow windows. Independent linear contrasts are still
+  required. If adding exclusion axes creates a dependence, the linear
+  cuts are checked on fixed integration points.
+- With active restrictions, inspect `diagnostics["min_log_allowed_mass"]`
+  for the smallest row log population mass, `support_strata` for the number
+  of interval combinations and `min_effective_samples` for predictor
+  measurement weights. `min_population_effective_samples` is available for
+  fixed-point integration. Exact-only checks have no population integral.
+  The effective count is the reciprocal of the sum of squared normalized
+  weights. It measures weight concentration. It cannot certify accuracy of
+  the response likelihood or count independent observations.
+- No supported points or fewer than four effective fixed points in either
+  integral cause a failure. Optimization can reject unresolved trial steps.
+  Check convergence, gradients and warnings. Posterior sampling can stop
+  if a proposed population cannot be resolved. Increase samples, use a
+  better physical parameterization or encode narrow cuts as intervals.
+  Equality surfaces have zero continuous mass.
+- Run `result.check_integration(samples=2048, seeds=(41, 73))` to check
+  forecasts and scores at fixed fitted parameters. Review `delta_joint_nll`
+  as well as conditional scores. Refit under multiple seeds and resolutions
+  before relying on estimates, curvature, rankings or intervals. Small
+  islands can be missed even with high effective counts. No finite grid
+  establishes support for every possible population.
+
+A posterior mean can be inside a gap. Use `predictions.true_mean` for the
+mean signal. Plugging `latent_means` into the equation can be undefined.
+The [method](method.md) explains normalization and numerical integration.
+
+## Symbolic equations and search templates
+
 Two expressions that agree on the observed sample may require different
 domains. This matters for held-out rows and for quadrature over noisy
 predictors.

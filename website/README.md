@@ -17,7 +17,17 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 3. Check the response, predictor and coefficient roles. Choose error formats, predictor constraints, coefficient bounds, and fit options. The CSV path is part of the generated script. Set it relative to the directory where you will run Python.
 4. **Copy raw** copies the right-hand side without quotes. **Copy LaTeX** copies the mean equation with the response and equals sign, without math delimiters. **Copy code** copies a Python script.
 
-The generated script passes explicit coefficient names and `strict_names=True`. AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. The notebook preset looks for `synthetic_data.csv` in the current working directory and then in `examples/`. Install AstraFit 1.1.0 to use all builder options. Install the plot extra for residual plots.
+The generated script passes explicit coefficient names and `strict_names=True`. AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. The notebook preset looks for `synthetic_data.csv` in the current working directory and then in `examples/`. Install AstraFit 1.2.0 to use all builder options. Install the plot extra for residual plots.
+
+### Restrict the predictor domain
+
+Under **Gaps & physical domain**, supply JSON such as
+`{"x_1": [[0.4, 0.6]], "x_2": [[null, -1], [1, 2]]}`.
+Use unique predictor keys. The optional disk example emits a fixed Python
+function for x_1, x_2 and x_3. Choose Quadrature. These cuts are intended
+for your own compatible data. The builder checks the input format and
+writes code without executing expressions or reading measurements.
+See the [domain guide](../docs/domains.md) for numerical checks.
 
 ### Choose a compute device
 

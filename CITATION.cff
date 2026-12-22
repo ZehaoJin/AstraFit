@@ -5,7 +5,7 @@ title: "AstraFit: A Statistical Toolkit for Regression Analysis"
 authors:
   - family-names: Jin
     given-names: Zehao
-version: "1.1.0"
+version: "1.2.0"
 repository-code: "https://github.com/ZehaoJin/AstraFit"
 license: MIT
 keywords:

@@ -35,6 +35,14 @@
         <div class="grid labels"><span>Name</span><span>Role</span><span>Error bars</span><span>Min</span><span>Max</span></div>
         <div id="variables"></div>
         <p class="note">Limits constrain true predictor values or bound coefficients. Leave a limit empty for no bound.</p>
+        <details id="physical-support" data-search="exclude open intervals domain predicate physical support">
+          <summary>Gaps &amp; physical domain</summary>
+          <div class="options">
+            <label class="full">Excluded intervals (JSON)<textarea id="exclude" spellcheck="false" rows="3" placeholder='{"x_1": [[0.4, 0.6]], "x_2": [[-2, -1], [1, 2]]}'></textarea></label>
+            <label class="full">Domain example<select id="domain"><option value="">Off</option><option value="disk">x_1² + x_2² ≤ 1 and x_3 &gt; 0</option></select></label>
+          </div>
+          <p class="note">Endpoints are allowed. Use null for an unbounded end. These rules intersect with the limits above. Choose Quadrature and use data consistent with the rules. The example generates a Python function for you to review. <a href="domains.html">Domain guide</a></p>
+        </details>
         <details id="coefficient-options" data-search="initial values, fixed coefficients, priors, normal mean and SD">
           <summary>Coefficient settings</summary>
           <div id="coefficients"></div>

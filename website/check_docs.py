@@ -175,7 +175,12 @@ for script in scripts:
     )
     args = {}
     for kw in fit.keywords:
-        if kw.arg == "population" and isinstance(kw.value, ast.Call):
+        if kw.arg == "domain":
+            assert ast.unparse(kw.value) == "physical_domain"
+            fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef))
+            assert fn.name == "physical_domain" and len(fn.body) == 1
+            assert not any(isinstance(n, ast.Call) for n in ast.walk(fn))
+        elif kw.arg == "population" and isinstance(kw.value, ast.Call):
             assert ast.unparse(kw.value.func) == "af.GaussianMixture" and not kw.value.args
             mix = {k.arg: ast.literal_eval(k.value) for k in kw.value.keywords}
             assert set(mix) == {"names", "weights", "means", "covariances"}

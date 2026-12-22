@@ -34,9 +34,18 @@ coordinates, curvature, diagnostics and scores. Checksums detect accidental
 damage. Use a trusted directory because a checksum cannot certify authorship.
 Restoration builds a fresh model from the current inputs and verifies its
 joint likelihood. Corrupt entries raise an error. Failed fits and CV folds
-are recomputed. Custom model subclasses and callable priors require running
+are recomputed. Custom model subclasses, domain callbacks and callable priors require running
 without checkpoints. For very large libraries, use stable IDs and smaller
 batches to limit memory use.
+
+Exclusions participate in checkpoint identity. Domain functions may capture
+external state, so checkpointing with one raises an error, even with
+`resume=False`. Use the same deterministic, thread-safe function in all folds.
+Shared linear bounds alone keep their legacy per-equation filtering. With
+`exclude` or `domain`, each candidate must support all named restrictions.
+Missing predictors are failures. Inspect `fits.failures` and
+`fits.cv_failures` or pass `strict=True` for fitting errors. Set model-specific
+rules explicitly if candidate predictors differ.
 
 ## Estimate performance after selection
 
