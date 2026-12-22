@@ -3,15 +3,19 @@
 from .data import Bound, LowerBound, UpperBound, from_arrays
 from .inference import Prior
 from .model import CVResult, FitResult, Model, fit, general_fit
-from .selection import EquationLibrary, Results, pareto_front, rank
+from .sampling import Draws
+from .population import GaussianMixture
+from .selection import EquationLibrary, NestedResult, Results, pareto_front, rank
 from .symbolic import Template, complexity, deduplicate, parameterize, simplify
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 __all__ = [
     "Model",
     "fit",
     "general_fit",
     "FitResult",
+    "Draws",
+    "GaussianMixture",
     "CVResult",
     "Bound",
     "LowerBound",
@@ -19,6 +23,7 @@ __all__ = [
     "Prior",
     "from_arrays",
     "EquationLibrary",
+    "NestedResult",
     "Results",
     "rank",
     "pareto_front",

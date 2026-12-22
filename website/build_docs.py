@@ -1,0 +1,239 @@
+"""Build AstraFit's static pages and offline search index with Pandoc."""
+
+from pathlib import Path, PurePosixPath
+import json, os, posixpath, re, shutil, subprocess, tomllib
+from urllib.parse import unquote, urlsplit
+from html import escape
+from bs4 import BeautifulSoup
+
+here = Path(__file__).resolve().parent
+lib = here.parent
+version = tomllib.loads((lib / "pyproject.toml").read_text(encoding="utf8"))["project"]["version"]
+out = here / "dist"
+out.mkdir(exist_ok=True)
+(out / "examples").mkdir(exist_ok=True)
+for name in ["style.css", "builder.js", "formula.js", "docs.js"]:
+    shutil.copyfile(here / "static" / name, out / name)
+for name in [
+    "synthetic_data.csv",
+    "getting_started.ipynb",
+    "generate_data.py",
+    "quickstart.py",
+    "search.py",
+    "check_srbh.py",
+]:
+    shutil.copyfile(lib / "examples" / name, out / "examples" / name)
+for name in ["LICENSE", "CITATION.cff"]:
+    shutil.copyfile(lib / name, out / name)
+shutil.copyfile(lib / "docs/assets/astrafit.svg", out / "astrafit.svg")
+pandoc = os.environ.get("PANDOC", "pandoc")
+header = """<header><nav>
+<a class="brand" href="guide.html"><img src="astrafit.svg" width="44" height="36" alt="">AstraFit <span>{{version}}</span></a>
+<div class="tabs"><a href="guide.html">Guide</a><a href="index.html">Fit builder</a><a href="api.html">API reference</a><a href="method.html">Method</a></div>
+<button class="search-open" type="button" aria-label="Search documentation" aria-haspopup="dialog" aria-controls="search-dialog" aria-keyshortcuts="/ Control+k Meta+k">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+<span>Search docs</span><kbd>/</kbd></button>
+</nav></header>
+<dialog id="search-dialog" aria-label="Search documentation">
+  <div class="search-field">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+    <input id="search-text" type="search" role="combobox" aria-autocomplete="list" aria-label="Search all documentation" aria-controls="search-results" aria-expanded="true" placeholder="Search all documentation" maxlength="140" autocomplete="off" spellcheck="false" autofocus>
+    <button class="search-close" type="button" aria-label="Close search">Esc</button>
+  </div>
+  <p id="search-status" role="status"></p>
+  <div id="search-results" role="listbox" aria-label="Matching sections"></div>
+  <div class="search-help"><span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span></div>
+</dialog>""".replace(
+    "{{version}}", escape(version)
+)
+
+search_index = []
+
+
+def index_page(doc, slug, page):
+    """Keep a link per section, including standalone collapsible sections."""
+    if slug == "index":
+        for tag in doc.select("section[id], #output, details[id]"):
+            heading = tag.select_one("h2, .codehead > div, summary")
+            name = heading.get_text(" ", strip=True)
+            if tag.get("id") == "output":
+                text = "Copy the generated Python script for af.fit() and run it in a notebook or terminal."
+            else:
+                text = tag.get("data-search", "") + " " + tag.get_text(" ", strip=True)
+            search_index.append(
+                dict(
+                    page=page,
+                    title=name,
+                    url="index.html#" + tag["id"],
+                    text=" ".join(text.split()),
+                )
+            )
+        return
+    entry = None
+    for tag in doc.find_all(recursive=False):
+        if tag.name in ("h1", "h2", "h3", "details"):
+            name = (tag.summary if tag.name == "details" else tag).get_text(" ", strip=True)
+            if not tag.get("id"):
+                tag["id"] = re.sub("[^a-z0-9]+", "-", name.lower()).strip("-")
+            entry = dict(page=page, title=name, url=f'{slug}.html#{tag["id"]}', text="")
+            search_index.append(entry)
+            if tag.name != "details":
+                continue
+        if entry is not None:
+            text = " ".join(
+                t.strip()
+                for t in tag.find_all(string=True)
+                if t.parent.name not in ("annotation", "summary")
+            )
+            entry["text"] = " ".join((entry["text"] + " " + text).split())
+
+
+def add_copy_buttons(doc):
+    for pre in doc.select("pre"):
+        if not pre.code:
+            continue
+        language = next(iter(pre.get("class", [])), "")
+        lang = {"python": "Python", "sh": "Shell", "bash": "Shell"}.get(
+            language, escape(language) or "Text"
+        )
+        frame = pre.wrap(doc.new_tag("div", attrs={"class": "snippet"}))
+        tools = BeautifulSoup(
+            f"""<div class="snippet-bar">
+          <span>{lang}</span>
+          <button type="button" class="copy-snippet">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="8" width="11" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h4"/></svg>
+            <span aria-live="polite">Copy code</span>
+          </button>
+        </div>""",
+            "html.parser",
+        )
+        frame.insert(0, tools.div)
+        pre["tabindex"] = "0"
+
+
+sources = {"README.md": "guide"}
+for path in sorted((lib / "docs").glob("*.md")):
+    sources[path.relative_to(lib).as_posix()] = path.stem
+if (lib / "CHANGELOG.md").is_file():
+    sources["CHANGELOG.md"] = "changelog"
+assert len(set(sources.values())) == len(sources) and "index" not in sources.values()
+
+titles = {
+    "guide": "User guide",
+    "api": "API reference",
+    "method": "Statistical method",
+    "index": "Fit builder",
+    "changelog": "Changelog",
+}
+for source, slug in sources.items():
+    heading = re.search(r"^# (.+)$", (lib / source).read_text(encoding="utf8"), re.M)
+    titles.setdefault(slug, heading[1].strip() if heading else slug.capitalize())
+
+
+def resolve_links(doc, source):
+    """Map Markdown-relative references and copy linked resources for local use."""
+    for tag in doc.select("a[href],img[src]"):
+        key = "href" if tag.name == "a" else "src"
+        url = urlsplit(tag[key])
+        if url.scheme or url.netloc or not url.path:
+            continue
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(url.path)))
+        if path in sources:
+            local = sources[path] + ".html"
+        elif path in ("index.html", "website/dist/index.html", "website", "website/README.md"):
+            local = "index.html"
+        elif path == "benchmarks" and "docs/validation.md" in sources:
+            local = "validation.html"
+        elif path == "docs":
+            local = "guide.html"
+        elif path in ("LICENSE", "CITATION.cff"):
+            local = path
+        else:
+            resource = PurePosixPath(path)
+            if (
+                resource.is_absolute()
+                or ".." in resource.parts
+                or resource.parts[0] not in ("examples", "benchmarks", "tests", "docs")
+                or resource.suffix not in (".py", ".json", ".csv", ".ipynb", ".svg", ".png")
+            ):
+                raise ValueError(f"Unsupported site reference in {source}: {tag[key]}")
+            origin = (lib / path).resolve()
+            if not origin.is_relative_to(lib) or not origin.is_file():
+                raise ValueError(f"Missing site resource in {source}: {tag[key]}")
+            (out / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(origin, out / path)
+            if key == "href":
+                tag["download"] = ""
+            local = path
+        tag[key] = url._replace(path=local).geturl()
+
+
+for source, slug in [*sources.items(), (None, "index")]:
+    title = titles[slug]
+    if slug == "index":
+        body = (here / "builder.html").read_text(encoding="utf8")
+        index_page(BeautifulSoup(body, "html.parser"), slug, title)
+    else:
+        md = (lib / source).read_text(encoding="utf8")
+        if slug == "guide":
+            md = re.sub(r'^\s*<p align="center">.*?</p>\s*', "", md, flags=re.S)
+            md = re.sub(r"^https://github.com/user-attachments/assets/\S+\s*", "", md, flags=re.M)
+            md = re.sub(r"^### Contents\s+.*?(?=^## )", "", md, flags=re.M | re.S)
+            md = "# User guide\n\n[Open the fit builder](index.html)\n\n" + md
+            md = md.replace("[Back to contents](#contents)", "")
+            md = md.replace("GitHub’s **Cite this repository** button uses the metadata in", "See")
+            md = md.replace(
+                "Use Python 3.10 or newer and run the commands from the repository root.",
+                "With a copy of the AstraFit source and Python 3.10 or newer, run the commands from the repository root.",
+            )
+        md = md.replace(r"{\cal N}", r"\mathcal{N}")
+        html = subprocess.run(
+            [
+                pandoc,
+                "--from=markdown+pipe_tables+tex_math_dollars+raw_html",
+                "-t",
+                "html5",
+                "--mathml",
+                "--wrap=none",
+                "--no-highlight",
+            ],
+            input=md.encode(),
+            stdout=subprocess.PIPE,
+            check=True,
+        ).stdout.decode()
+        doc = BeautifulSoup(html.replace("\r\n", "\n"), "html.parser")
+        resolve_links(doc, source)
+        index_page(doc, slug, title)
+        add_copy_buttons(doc)
+        for tag in doc.find_all("table"):
+            tag.wrap(doc.new_tag("div", attrs={"class": "table-scroll"}))
+        links = "".join(
+            f'<a href="#{h["id"]}">{escape(h.get_text())}</a>' for h in doc.select("h2[id],h3[id]")
+        )
+        topics = "".join(
+            f'<li><a href="{other}.html">{escape(titles[other])}</a></li>'
+            for other in sources.values()
+            if other not in ("guide", "api", "method", slug)
+        )
+        related = f'<h2 id="more-guides">More guides</h2><ul>{topics}</ul>' if topics else ""
+        if topics:
+            links += '<a href="#more-guides">More guides</a>'
+        body = f'<main class="docs"><aside><strong>On this page</strong>{links}</aside><article>{doc}{related}</article></main>'
+    top = header.replace(
+        f'href="{slug}.html">{("Guide" if slug=="guide" else "Method" if slug=="method" else title)}<',
+        f'aria-current="page" href="{slug}.html">{("Guide" if slug=="guide" else "Method" if slug=="method" else title)}<',
+    )
+    page = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(title)} · AstraFit</title><link rel="icon" href="astrafit.svg"><link rel="stylesheet" href="style.css">
+<script defer src="search-index.js"></script><script defer src="docs.js"></script>
+</head><body>{top}{body}</body></html>"""
+    (out / (slug + ".html")).write_text(page, encoding="utf8", newline="\n")
+    print(slug, len(page))
+
+(out / "search-index.js").write_text(
+    "const astraSections = " + json.dumps(search_index, ensure_ascii=False, indent=2) + ";\n",
+    encoding="utf8",
+    newline="\n",
+)
+print(len(search_index), "searchable sections")

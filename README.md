@@ -47,6 +47,9 @@ $$
 
 Here `x_1`, `x_2` and `x_3` are data columns. AstraFit infers `a`, `b`, `c` and `d` as coefficients. Leave $\epsilon$ out of the string because AstraFit estimates $\sigma_{\mathrm{int}}$ during fitting.
 
+For stricter input checks, pass `parameters=["a", "b", "c", "d"], strict_names=True`.
+Missing indexed predictors such as `x3` and `x_3` raise an error by default.
+
 You can also use `af.simplify()` to reduce a longer expression to the same relation.
 
 ```python
@@ -120,6 +123,14 @@ In Jupyter, put `result.summary()` at the end of a cell for formatted tables. Ch
 
 The estimated intrinsic scatter is **0.110 ± 0.015**, close to the simulated value of 0.120.
 
+**When scatter is small compared with measurement noise, check the prior.**
+In a [100-seed experiment](docs/validation.md) with true scatter 0.02 and response
+error 0.1, the default MAP median was 0.0506. Only 73 of 100 nominal 95% local
+intervals covered the truth. Set `scatter_median` in response units, compare
+choices with `result.sensitivity(...)`, or test a known `fixed_scatter`.
+The [prior study](docs/scatter-priors.md) compares ten choices, including
+`scatter_prior="half_cauchy"` with a scale set by `scatter_median`.
+
 | Parameter | Simulated | Estimate | Local standard error |
 |---|---:|---:|---:|
 | $a$ | 1.500 | 1.502 | 0.034 |
@@ -185,6 +196,13 @@ fits.pareto_front("bic")
 
 ## Resources
 
+- [Uncertainty intervals](docs/sampling.md) covers bootstrap refits, joint posterior sampling and predictive simulation.
+- [Observational data](docs/observation.md) covers response limits, robust scatter and calibrated Gaussian mixtures.
+- [Comparing equations](docs/comparison.md) covers parallel fits, local checkpoints, nested validation and selection stability.
+- [Equation domains](docs/domains.md) explains conservative symbolic simplification.
+- [Simulation results](docs/validation.md), [interval coverage](docs/extended.md) and [changes since v0.1.0](CHANGELOG.md) describe validation and compatibility.
+- [Offline fit builder](website/README.md) generates Python code locally.
+
 - [Example notebook](examples/getting_started.ipynb) · [Synthetic data](examples/synthetic_data.csv) · [Generation script](examples/generate_data.py)
 - [API guide](docs/api.md) covers inputs, priors, fixed coefficients, linear constraints, predictions and ranking criteria.
 - [Statistical method](docs/method.md) explains the likelihood, numerical integration, uncertainty estimates and limitations.
@@ -200,20 +218,19 @@ fits.pareto_front("bic")
 <details>
 <summary>Assumptions and limitations</summary>
 
-- AstraFit 0.1.0 fits one continuous response. The default maximum a posteriori
+- AstraFit 1.0.0 fits one continuous response. The default maximum a posteriori
   (MAP) fit uses priors. Choose scales appropriate to your units.
-- The predictor population is Gaussian before truncation. Measurement errors
+- The default predictor population is Gaussian before truncation. Measurement errors
   are independent across rows. Asymmetric errors use a split-normal likelihood.
   Correlated measurements must both have symmetric errors.
 - Local standard errors come from the inverse Hessian and can be unavailable
   at a boundary or when curvature is singular.
-- Predictive standard deviations include predictor uncertainty, intrinsic
+- Plug-in predictive standard deviations include predictor uncertainty, intrinsic
   scatter and supplied response noise. They exclude parameter and model
   selection uncertainty.
 - For models using different predictors, use conditional scores or held-out
-  predictions. Cross-validation here tests fixed equations. To assess equation
-  discovery, repeat search and tuning inside the training folds or reserve
-  an untouched test set.
+  predictions. Cross-validation here tests fixed equations. To assess discovery,
+  use `nested_validate` with a training-only discovery callback or reserve a test set.
 
 </details>
 

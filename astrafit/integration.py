@@ -20,7 +20,15 @@ def response_logpdf(residual, variance, minus, plus):
     square in the true response and integrate over that half-line.
     """
     plain = normal_logpdf(residual, variance + minus.square())
-    mixed = minus != plus
+    # With no intrinsic or propagated variance the kernel itself is exact.
+    split = (minus != plus) & (variance == 0)
+    if split.any():
+        a, b, r = minus[split], plus[split], residual[split]
+        plain = plain.clone()
+        plain[split] = (2 / (a + b)).log() - 0.5 * (
+            LOG2PI + (r / torch.where(r < 0, a, b)).square()
+        )
+    mixed = (minus != plus) & ~split
     if not mixed.any():
         return plain
     r, v, left, right = (a[mixed] for a in (residual, variance, minus, plus))

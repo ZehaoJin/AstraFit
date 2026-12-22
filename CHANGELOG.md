@@ -1,0 +1,69 @@
+# Changelog
+
+## 1.0.0
+
+The first stable release brings together the changes below.
+It includes bundled synthetic examples, simulation runners, a shorter
+notebook and an offline code generator. Coefficient Jacobians now use
+bounded row blocks. Fits reject misaligned pandas fold labels and error
+bars. Invalid tangent proposals are rejected during posterior sampling.
+
+The [scatter prior study](docs/scatter-priors.md) compares ten choices.
+Choose `scatter_prior="half_cauchy"` to allow more probability near zero
+at the same median. This improved recovery for some weak signals and
+increased estimation error in other designs.
+
+### Migrating from 0.1.0
+
+- Existing `fit`, `general_fit`, `Model` and `EquationLibrary` calls retain
+  their defaults. A missing `x_3` now raises the same error as a missing
+  `x3`. If it really denotes a coefficient, include it in `parameters`.
+  Set `strict_names=True` with explicit parameters for custom schemas.
+- Tangents under active bounds use feasible reference means. This can
+  change nonlinear approximate fits. Compare with direct quadrature.
+  Measurements still enter the likelihood in their original units.
+- Domain-sensitive simplification may keep more terms and search
+  candidates. Review `lineage`, template checks and local rank warnings.
+- The default scatter prior is unchanged. It can drive weakly constrained
+  estimates upward. Inspect [simulation results](docs/validation.md).
+  Near-zero ML scatter may now have an unavailable standard error.
+- With free scatter, interpolation of fully exact detections can make
+  likelihood estimates unbounded. If the numerical check finds such an
+  interpolation, ML and the named half-Cauchy fit raise an error.
+  Lognormal MAP remains available with AIC and BIC omitted.
+- Cross-validation comparisons check fold agreement. Comparisons with
+  response limits require matching thresholds and censoring labels.
+  Uncertainty summaries condition on the specified equation.
+
+## 0.5.0
+
+Added domain-preserving equation evaluation, better identifiability
+diagnostics, PySR source metadata, parallel model fits, resumable numerical
+checkpoints, nested validation, discovery callbacks and selection stability.
+
+## 0.4.0
+
+Added upper and lower response limits, Gaussian contamination for intrinsic
+scatter and externally calibrated Gaussian predictor mixtures.
+
+## 0.3.0
+
+Added pairs bootstrap, joint posterior sampling and convergence diagnostics,
+parameter and predictive intervals, plots, multiple optimizer starts and
+integration checks.
+
+## 0.2.0
+
+Added simulation benchmarks, fixed scatter including zero with positive
+response errors, custom physical scatter priors, sensitivity refits and
+numerical boundary diagnostics. Improved invariance to response units.
+
+## 0.1.1
+
+Corrected indexed predictor validation and constrained initialization.
+The nonlinear example retains its intrinsic scatter estimate near 0.110.
+
+## 0.1.0
+
+Initial implementation of nonlinear measurement-error regression,
+conditional model scores, fixed-form cross-validation and PySR import.

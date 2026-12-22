@@ -1,0 +1,10 @@
+include CITATION.cff CHANGELOG.md README.md LICENSE
+recursive-include benchmarks *.py *.json
+recursive-include docs *.md *.svg
+recursive-include examples *.py *.ipynb *.csv
+recursive-include tests *.py
+include website/build_docs.py website/check_docs.py website/builder.html website/check.cjs website/README.md
+recursive-include website/static *.js *.css
+prune .local
+prune website/dist
+global-exclude *.py[cod]

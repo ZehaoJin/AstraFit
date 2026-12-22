@@ -1,0 +1,135 @@
+# Comparing equations after a search
+
+## Fit and resume a batch
+
+```python
+import astrafit as af
+import numpy as np
+import pandas as pd
+
+rng = np.random.default_rng(42)
+x = np.linspace(-1, 1, 60)
+data = pd.DataFrame({"x": x, "y": 1 + x + 0.7*x**2 + rng.normal(0, 0.12, len(x))})
+models = af.EquationLibrary({"line": "a+b*x", "curve": "a+b*x+c*x**2"})
+fits = models.fit(data, n_jobs=2, checkpoint="fits-cache")
+print(fits.resumed, fits.failures)
+print(fits.rank("bic")[["id", "score"]])
+```
+
+`n_jobs` defaults to one. Larger positive integers use a thread pool to
+fit candidates in parallel. Output order follows the library. Threads
+share memory and native math libraries. Benchmark the worker count on
+your own problem. Consider `torch.set_num_threads(1)` before large
+batches. The returned results retain their training data and diagnostics.
+Small numerical differences can change the final printed digits across
+worker counts. Compare numerical estimates with a tolerance.
+Cross-validation runs separately after the full-data fits.
+
+`checkpoint` names an optional local directory. Each converged fit writes
+one JSON file using an atomic rename. Run the same call again to reuse
+completed fits, or set `resume=False` to refit. The cache key covers the
+data and index, model ID and settings, fit options, package sources and
+dependency versions. Keep the folder private. Files contain fitted
+coordinates, curvature, diagnostics and scores. Checksums detect accidental
+damage. Use a trusted directory because a checksum cannot certify authorship.
+Restoration builds a fresh model from the current inputs and verifies its
+joint likelihood. Corrupt entries raise an error. Failed fits and CV folds
+are recomputed. Custom model subclasses and callable priors require running
+without checkpoints. For very large libraries, use stable IDs and smaller
+batches to limit memory use.
+
+## Estimate performance after selection
+
+```python
+assessment = models.nested_validate(
+    data, folds=5, inner_folds=3, random_state=42, criterion="cv_nll"
+)
+print(assessment.metrics)
+print(assessment.stability)
+print(assessment.selections)
+```
+
+For every outer fold AstraFit ranks the candidates by inner cross-validation
+on the outer training rows. The winning equation fitted to those training
+rows scores the untouched outer rows once. Use `criterion="cv_rmse"` or
+a callable such as `lambda r: r.stats["cv_nll"] + 0.01*r.complexity`.
+Custom scores minimize by default. Use `maximize=True` for a utility.
+All measurement options are sliced by row position, including error pairs,
+correlations, covariances and censoring. Each split must leave two or more
+training rows. A predictor trained as exact cannot acquire measurement
+error in the test set.
+
+Both fold arguments accept counts or labels aligned with the **original**
+table. Use appropriate grouped splits for dependent observations. Each set
+of inner labels must still define valid folds inside every outer training
+set. Reusing outer group labels for inner validation works when at least
+three groups and enough observations remain.
+
+- `predictions` follows input row order. `metrics` pools the outer
+  predictions with one observation per row.
+- `selections` identifies the winning model in each outer fold and
+  `fits[fold]` gives its fit. The selection score is a training statistic.
+  `candidates` lists eligible models in selection order for every fold.
+- `stability` counts outer wins by exact equation text. Search IDs can
+  change across folds. Algebraic variants count separately and identical
+  strings with different settings count together. `fraction` uses all folds.
+  `fraction_when_eligible` uses only folds in which that equation appeared
+  with a converged fit and finite score. Frequencies from overlapping
+  training samples describe sensitivity to the split. They do not give
+  posterior model probabilities or independent binomial trials.
+- `lineage[(fold, None)]` maps each outer training archive. Inspect
+  `failures` for exceptions, optimizer failures and unsuccessful CV.
+  A split without an eligible candidate stops the assessment.
+
+## Include discovery and tuning
+
+Pass a function returning a new `EquationLibrary` from each training table.
+For example, the following miniature search uses training-only polynomial
+fits to generate numerical candidates in the format of a PySR archive.
+
+```python
+def discover(train):
+    rows = []
+    for degree in (1, 2):
+        coefficients = np.polynomial.polynomial.polyfit(train.x, train.y, degree)
+        terms = [str(coefficients[0])]
+        terms.extend(f"({v})*x**{i}" for i, v in enumerate(coefficients[1:], 1))
+        rows.append({"equation": " + ".join(terms)})
+    return af.EquationLibrary.from_pysr(pd.DataFrame(rows), tie=False)
+
+assessment = models.nested_validate(
+    data, discover=discover, folds=5, inner_folds=3, penalties=[0, 0.5, 2],
+)
+print(assessment.tuning)
+print(assessment.metrics)
+```
+
+The callback replaces the fixed library and must use the same response.
+Seed stochastic searches explicitly. Keep preprocessing, hyperparameter
+choices and search data inside each training partition. An archive discovered
+on all rows cannot be validated retroactively by splitting those same rows.
+
+Without `penalties`, discovery runs once per outer training set, then
+inner CV compares those fixed forms. Their inner scores may be optimistic
+because discovery already saw the inner validation rows. Report performance
+using the outer predictions.
+
+With a finite nonnegative penalty grid, discovery runs again on every
+**inner** training split. Each penalty selects a candidate by
+`-2 log Z_cond + 2 penalty * complexity` on the inner training rows.
+AstraFit sums the winners' conditional negative log likelihoods on inner
+validation rows and chooses the first minimizing penalty. It reruns
+discovery on all outer training rows, applies that penalty and scores
+the winner on the outer test rows. This requires MAP with statistics
+enabled and finite conditional evidence. `tuning` reports mean validation
+loss and row counts for each inner fold and penalty. Inner archives are
+indexed by `(fold, inner_fold)` in `lineage`.
+
+For PySR archives, `library.search_archive` returns a copy of the original
+table with all metadata and duplicate rows. `library.lineage` lists one
+record per distinct input string. `source_rows` stores zero-based positions,
+`template_key` records the grouping key, `tie` records constant sharing,
+and `selected` marks the representative used for fitting. Duplicate strings
+keep their first occurrence. Use `library.validate_templates(data)` to
+compare initial numerical predictions. This check cannot establish domain
+equivalence away from the supplied data or global identifiability.

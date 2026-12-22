@@ -1,4 +1,4 @@
-# AstraFit 0.1 API guide
+# AstraFit 1.0 API guide
 
 All public objects are available from `import astrafit as af`.
 
@@ -43,7 +43,7 @@ correlations describe the underlying predictors.
 
 ## Specify and fit an equation
 
-`af.Model(equation, target="y", parameters=None, initial=None, fixed=None,
+`af.Model(equation, target="y", parameters=None, strict_names=False, initial=None, fixed=None,
 bounds=None, priors=None, constraints=None, complexity=None)` creates an
 unfitted specification. `model.fit(data, errors=None, **options)` returns a
 `FitResult`. The convenience functions `af.fit(equation, data, ...)` and
@@ -57,7 +57,9 @@ unfitted specification. `model.fit(data, errors=None, **options)` returns a
 - All predictor names must be columns. Passing `parameters=["a","b"]`
   declares the coefficient names, including fixed coefficients. Otherwise
   names absent from the table are inferred as coefficients, except missing
-  indexed predictors such as `x3` which raise an error.
+  indexed predictors such as `x3` and `x_3` which raise an error. Explicitly
+  declare such a name to use it as a coefficient. With `strict_names=True`
+  on Model or fit, every symbol must be a column or a declared parameter.
 - Use `fixed={"b": 1.0}` for fixed coefficients and `bounds={"a": (0, None)}`
   for optimization limits. Use a single name in several places to share
   a coefficient. A vector of starting values follows free-parameter order.
@@ -90,13 +92,16 @@ options are supplied to `fit` directly.
 | Keyword | Default | Meaning |
 |---|---|---|
 | `estimator` | `"map"` | Posterior mode, or `"ml"` for maximum likelihood |
-| `population` | `"full"` | Learn predictor correlations or set `"diagonal"` |
+| `population` | `"full"` | Learn predictor correlations, set `"diagonal"` or supply a fixed mixture |
 | `reference` | `{}` | Predictor name to (location, scale) for population priors |
 | `eta` | 2 | LKJ shape, greater than one |
 | `scatter_median` | 0.4 | Positive prior median in response units |
 | `scatter_log_sd` | 1 | Positive prior SD of natural-log scatter |
-| `prefit` | True | Initialize coefficients by bounded least squares on measured inputs |
-| `max_iter` | 600 | Iteration limit per optimizer start |
+| `prefit` | True | Initialize coefficients by bounded least squares on feasible inputs |
+| `max_iter`, `starts` | 600, 1 | Iteration limit and number of starts |
+| `fixed_scatter`, `scatter_prior` | None | Known scatter or a prior (`"lognormal"`, `"half_cauchy"`, or `af.Prior`) |
+| `robust` | None | Contamination probability and width ratio |
+| `censoring` | None | Event labels or column name |
 | `integration` | `"tangent"` | Local linearization or direct `"quadrature"` |
 | `samples`, `seed` | 512, 42 | Sobol sample count (power of two) and scrambling seed |
 | `statistics` | True | Fit auxiliary models for comparison criteria |
@@ -128,8 +133,8 @@ options are supplied to `fit` directly.
   `stats` contains scores, sample size `n`, response parameter count `k`,
   ML components and evidence terms when computed.
 - `diagnostics` includes the solver message, scaled gradient, iteration count,
-  boundary and curvature diagnostics, coefficient Jacobian rank at the observed
-  inputs, tangent discrepancy, integration sample count and warnings.
+  boundary and curvature diagnostics, coefficient Jacobian rank at fitted
+  latent means, tangent discrepancy, integration sample count and warnings.
 
 ### LaTeX equations
 
@@ -211,3 +216,86 @@ runs this for a batch and computes training evidence. Inspect
 `fits.cv_failures`. Call `path = fits.calibrate()` to enumerate every distinct
 complexity penalty interval and choose the one minimizing validation log loss.
 The chosen interval is marked in `path.chosen`.
+
+## Scatter and prior sensitivity
+
+Use `fixed_scatter=0.12` to remove scatter from the free parameters.
+Zero is supported with positive response uncertainties on every row,
+including split errors. Forecasts without observed responses also support
+zero widths. Fixed scatter has zero `scatter_error` and no covariance row.
+
+Pass no prior or `scatter_prior="lognormal"`
+for the original lognormal. With `scatter_prior="half_cauchy"`, the physical
+scale equals `scatter_median`, and `scatter_log_sd` must be left at its default.
+The resolved family is in `result.diagnostics["scatter_prior"]`. Compare the
+[prior study](scatter-priors.md) before choosing a scale.
+
+With free scatter, the likelihood can diverge near zero when an equation
+passes exactly through every detection with zero-width errors on both the
+predictors and response. A numerical check for such interpolation respects
+coefficient bounds and excludes censored rows. It also checks for zero
+propagated predictor error in affine and tangent fits. If it finds a match, ML and
+the named half-Cauchy fit raise `ValueError`. Lognormal MAP can still fit,
+and returns `NaN` for AIC and BIC. This conservative check also applies in
+each training fold and bootstrap refit. It cannot certify posterior
+propriety for arbitrary nonlinear equations or user-defined priors.
+
+Use `scatter_prior=af.Prior(logpdf)` for a normalized prior on positive
+physical scatter. By default the prior is lognormal. A custom prior replaces
+that density, with `scatter_median` retained for initialization and numerical limits.
+
+```python
+table = result.sensitivity({
+    "smaller scale": {"scatter_median": 0.1},
+    "wider": {"scatter_prior": "lognormal", "scatter_log_sd": 2.0},
+    "likelihood": {"estimator": "ml"},
+})
+print(table[["converged", "intrinsic_scatter", "delta_scatter", "nll"]])
+```
+
+Each row refits the same observations from scratch without auxiliary
+statistics. Compare coefficients and scatter across scientifically
+plausible choices. In-sample NLL alone cannot calibrate a prior.
+
+## Inference and diagnostics
+
+Set `starts=3` for additional seeded optimizer starts, including auxiliary
+fits. The solver prefers converged starts and minimizes the same objective
+among them. Extra starts cannot guarantee a global optimum. Review
+`diagnostics["message"]` and compare parameter values under different seeds.
+
+- `result.plot_residuals()` plots in-sample residuals in measured SD units.
+- `result.check_integration(samples=1024, seeds=(42, 73))` compares direct
+  integration with the original conditional predictions at fixed parameters.
+  Inspect mean and worst-row changes. Zero samples indicates an analytic
+  calculation. Use `sensitivity` to compare refits with different grids.
+- `result.bootstrap(500, seed=42)` and `result.sample_posterior(1000, warmup=500, chains=4, seed=42)`
+  return `af.Draws`. Review `diagnostics` before interpreting `intervals()`
+  or `predictive_interval(new, errors=...)`. See the [sampling guide](sampling.md).
+
+## Observational extensions
+
+Use `censoring="status"` for measured response thresholds, `robust=(0.05, 5)`
+for Gaussian contamination of the intrinsic residuals, or
+`population=af.GaussianMixture(names, weights, means, covariances)` to
+supply a calibrated predictor distribution. The [observational guide](observation.md)
+defines the event labels, supported combinations and scientific assumptions.
+
+## Reproducible equation comparison
+
+Use `library.fit(data, n_jobs=4, checkpoint="cache", resume=True)` to
+parallelize fits and reuse validated local JSON entries. The
+[comparison guide](comparison.md) describes failure handling, provenance
+and `library.nested_validate`. The latter returns `af.NestedResult`
+with outer predictions, training fits, selections, stability and tuning
+history. Supplying a penalty grid repeats discovery on inner training
+splits. Check `search_archive` and `lineage` for imported PySR candidates.
+
+The [domain guide](domains.md) explains when simplification keeps original
+operations. Inspect `diagnostics["coefficient_condition"]`, the singular
+value ratio of the column-normalized coefficient Jacobian at fitted latent
+means. Above one million or at rank deficiency, `weak_direction` gives
+a local perturbation of free coefficients with small first-order change
+in the mean, scaled to maximum absolute entry one. Its sign is arbitrary.
+For multiple weak directions it shows only one. A finite small ratio
+cannot prove global identifiability, and priors may hide a likelihood ridge.

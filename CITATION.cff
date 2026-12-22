@@ -5,7 +5,7 @@ title: "AstraFit: A Statistical Toolkit for Regression Analysis"
 authors:
   - family-names: Jin
     given-names: Zehao
-version: "0.1.0"
+version: "1.0.0"
 repository-code: "https://github.com/ZehaoJin/AstraFit"
 license: MIT
 keywords:
@@ -13,3 +13,5 @@ keywords:
   - measurement errors
   - intrinsic scatter
   - model selection
+  - censored regression
+  - posterior sampling

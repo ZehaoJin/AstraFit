@@ -1,0 +1,491 @@
+{
+  "environment": {
+    "python": "3.13.5",
+    "torch": "2.6.0",
+    "numpy": "2.1.3",
+    "scipy": "1.15.3",
+    "pandas": "2.2.3",
+    "astrafit": "1.0.0"
+  },
+  "full": true,
+  "scatter_prior": "half_cauchy",
+  "scatter_log_sd": 1.0,
+  "summary": {
+    "weak_default": {
+      "attempts": 100,
+      "converged": 100,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.40135364187443057,
+        "bias": 0.0017703166037100959,
+        "rmse": 0.015202590191469335,
+        "covered": 97,
+        "intervals": 100
+      },
+      "b": {
+        "median": 1.2010917828891934,
+        "bias": -0.00016178988410850526,
+        "rmse": 0.015120086892012169,
+        "covered": 98,
+        "intervals": 100
+      },
+      "s": {
+        "median": 0.038969472559142265,
+        "bias": 0.023263141334374425,
+        "rmse": 0.027422751678265293,
+        "covered": 87,
+        "intervals": 100
+      }
+    },
+    "weak_median_0.1": {
+      "attempts": 100,
+      "converged": 100,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.40135370530521614,
+        "bias": 0.0017703447897456143,
+        "rmse": 0.01520259297485522,
+        "covered": 97,
+        "intervals": 100
+      },
+      "b": {
+        "median": 1.2010918485927085,
+        "bias": -0.00016169174562031375,
+        "rmse": 0.015120083894590153,
+        "covered": 98,
+        "intervals": 100
+      },
+      "s": {
+        "median": 0.03586833976794036,
+        "bias": 0.020206460695333005,
+        "rmse": 0.024317164462992636,
+        "covered": 96,
+        "intervals": 100
+      }
+    },
+    "weak_median_0.02": {
+      "attempts": 100,
+      "converged": 100,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.40135389360665463,
+        "bias": 0.0017704497507487137,
+        "rmse": 0.015202608995308562,
+        "covered": 97,
+        "intervals": 100
+      },
+      "b": {
+        "median": 1.201092139288047,
+        "bias": -0.00016131024167231,
+        "rmse": 0.015120089212309024,
+        "covered": 98,
+        "intervals": 100
+      },
+      "s": {
+        "median": 0.017854939397501046,
+        "bias": 0.0035111854269788186,
+        "rmse": 0.012707880199905652,
+        "covered": 99,
+        "intervals": 100
+      }
+    },
+    "weak_ml": {
+      "attempts": 100,
+      "converged": 100,
+      "failures": {},
+      "boundary": 61,
+      "a": {
+        "median": 0.40135559538991356,
+        "bias": 0.00177149818374176,
+        "rmse": 0.015202685506674075,
+        "covered": 37,
+        "intervals": 39
+      },
+      "b": {
+        "median": 1.20109565076881,
+        "bias": -0.00015755785682659563,
+        "rmse": 0.015119988325489865,
+        "covered": 39,
+        "intervals": 39
+      },
+      "s": {
+        "median": 9.99172714444543e-07,
+        "bias": -0.0023432262359253304,
+        "rmse": 0.02412732200623001,
+        "covered": 37,
+        "intervals": 39
+      }
+    },
+    "exact": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.3972198202987971,
+        "bias": -0.0030966093701605747,
+        "rmse": 0.024048769334124573,
+        "covered": 18,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.1989248578020977,
+        "bias": -0.002449532481658545,
+        "rmse": 0.019829937664907815,
+        "covered": 19,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.1930666688000336,
+        "bias": -0.00556134368937901,
+        "rmse": 0.0162925425242531,
+        "covered": 19,
+        "intervals": 20
+      }
+    },
+    "units": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.3972198202988358,
+        "bias": -0.0030966095654593323,
+        "rmse": 0.02404876922027995,
+        "covered": 18,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.1989248578816858,
+        "bias": -0.00244953222644112,
+        "rmse": 0.019829938092049453,
+        "covered": 19,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.19306666880002174,
+        "bias": -0.005561343515446864,
+        "rmse": 0.01629254244927769,
+        "covered": 19,
+        "intervals": 20
+      },
+      "pairs": 20,
+      "max_abs_difference": {
+        "a": 2.690305811459126e-09,
+        "b": 4.1478120937910035e-09,
+        "s": 2.1179849818420138e-09
+      }
+    },
+    "small_n": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.40697232153065444,
+        "bias": -0.012856711039958673,
+        "rmse": 0.07154340005794615,
+        "covered": 17,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.1888456740877285,
+        "bias": -0.002883390787300666,
+        "rmse": 0.052787003564291515,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.16573764270270247,
+        "bias": -0.03951266608951444,
+        "rmse": 0.06158545541665716,
+        "covered": 16,
+        "intervals": 20
+      }
+    },
+    "normal": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.41568511164823174,
+        "bias": 0.013733263236641886,
+        "rmse": 0.05352351680260661,
+        "covered": 20,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.202978856986669,
+        "bias": 0.017447466886966568,
+        "rmse": 0.05298655046825584,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.17534501999009616,
+        "bias": 0.0008613273542577154,
+        "rmse": 0.052901623607299456,
+        "covered": 20,
+        "intervals": 20
+      }
+    },
+    "bimodal": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.4080263625339511,
+        "bias": 0.0075367159683942305,
+        "rmse": 0.06251421921912312,
+        "covered": 18,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.1878774399814487,
+        "bias": -0.004074937678721313,
+        "rmse": 0.04015791738051165,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.19730237662435968,
+        "bias": 0.0022859273679731243,
+        "rmse": 0.05863326233572873,
+        "covered": 19,
+        "intervals": 20
+      }
+    },
+    "correlated": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.4306557560857631,
+        "bias": 0.015647775669084298,
+        "rmse": 0.05450699317608527,
+        "covered": 17,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.2429787701048136,
+        "bias": 0.022779300086156716,
+        "rmse": 0.06082914135288694,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.18663571037057158,
+        "bias": -0.014093924611970765,
+        "rmse": 0.06182599934830636,
+        "covered": 18,
+        "intervals": 20
+      }
+    },
+    "rho_ignored": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.42871854347115346,
+        "bias": 0.015210499777244623,
+        "rmse": 0.054234998233815154,
+        "covered": 18,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.2352757246775292,
+        "bias": 0.02242585863898818,
+        "rmse": 0.05568675272904282,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.1082147032749167,
+        "bias": -0.08375157722736823,
+        "rmse": 0.09026325359655203,
+        "covered": 16,
+        "intervals": 20
+      }
+    },
+    "mixed": {
+      "attempts": 20,
+      "converged": 19,
+      "failures": {},
+      "rejected": {
+        "6": "Possible interpolation of exact detections. The likelihood can diverge at zero scatter. Check measurement errors or use MAP with lognormal scatter"
+      },
+      "boundary": 0,
+      "a": {
+        "median": 0.40219595293521493,
+        "bias": 0.0008256531551520396,
+        "rmse": 0.021418024128854827,
+        "covered": 19,
+        "intervals": 19
+      },
+      "b": {
+        "median": 1.2096675581143912,
+        "bias": 0.007912275955612455,
+        "rmse": 0.021542619890988393,
+        "covered": 18,
+        "intervals": 19
+      },
+      "s": {
+        "median": 0.19726419211667276,
+        "bias": -0.005751672217229511,
+        "rmse": 0.013549836554676417,
+        "covered": 19,
+        "intervals": 19
+      }
+    },
+    "bounded_64_42": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.4006232212350239,
+        "bias": 0.008917785154283018,
+        "rmse": 0.03896153217849038,
+        "covered": 19,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.1592277000248523,
+        "bias": -0.02925021574877934,
+        "rmse": 0.10751196640209895,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.12492650364761723,
+        "bias": 0.00285712131400925,
+        "rmse": 0.026084707009247896,
+        "covered": 18,
+        "intervals": 20
+      },
+      "pairs": 20,
+      "max_abs_difference": {
+        "a": 0.0023096431903801284,
+        "b": 0.010240295935080246,
+        "s": 0.007707030759197583,
+        "nll": 0.008480764788907025
+      }
+    },
+    "bounded_512_42": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.40072719588166017,
+        "bias": 0.008634150667045157,
+        "rmse": 0.03859315705911865,
+        "covered": 19,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.1578811200246495,
+        "bias": -0.03163453029837141,
+        "rmse": 0.10705332891551098,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.12076903567878358,
+        "bias": 0.001145750478231445,
+        "rmse": 0.02551016626954557,
+        "covered": 19,
+        "intervals": 20
+      },
+      "pairs": 20,
+      "max_abs_difference": {
+        "a": 0.0003725416790549829,
+        "b": 0.0029668608542803288,
+        "s": 0.0013393058190912521,
+        "nll": 0.0014384475200012181
+      }
+    },
+    "bounded_512_73": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.400715547762104,
+        "bias": 0.008623395730512337,
+        "rmse": 0.038587329922473275,
+        "covered": 19,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.1578266088701095,
+        "bias": -0.031596755191052484,
+        "rmse": 0.10705231476528188,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.12086911188887628,
+        "bias": 0.0011097249766914134,
+        "rmse": 0.02550272235988788,
+        "covered": 19,
+        "intervals": 20
+      },
+      "pairs": 20,
+      "max_abs_difference": {
+        "a": 0.0004573643580792486,
+        "b": 0.004280973344337857,
+        "s": 0.0015103035553563765,
+        "nll": 0.001576938641231762
+      }
+    },
+    "bounded_2048_42": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "boundary": 0,
+      "a": {
+        "median": 0.4008361292371041,
+        "bias": 0.008676528695588354,
+        "rmse": 0.038558665216633,
+        "covered": 19,
+        "intervals": 20
+      },
+      "b": {
+        "median": 1.1577271002166007,
+        "bias": -0.032064692804893435,
+        "rmse": 0.10694603470904095,
+        "covered": 20,
+        "intervals": 20
+      },
+      "s": {
+        "median": 0.11992569529386912,
+        "bias": 0.0009456670444744193,
+        "rmse": 0.025467522884570035,
+        "covered": 19,
+        "intervals": 20
+      }
+    },
+    "select_line": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "bic_correct": 16,
+      "cv_nll_correct": 12
+    },
+    "select_curve": {
+      "attempts": 20,
+      "converged": 20,
+      "failures": {},
+      "bic_correct": 20,
+      "cv_nll_correct": 20
+    }
+  }
+}

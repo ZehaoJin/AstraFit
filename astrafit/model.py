@@ -8,18 +8,25 @@ import torch
 
 from .data import Observations, as_bounds
 from .engine import Regression
-from .inference import Options, Problem, SCATTER
+from .inference import (
+    Options, Prior, Problem, SCATTER, ScatterInterpolationError, coefficient_jacobian,
+)
 from ._summary import format_summary
 from .symbolic import Formula, parameterize
 
 
 def _metrics(df):
+    nll = float(df.nll.mean())
+    if "censoring" in df:
+        df = df[df.censoring == "detected"]
+        if not len(df):
+            return dict(rmse=math.nan, wrmse=math.nan, nll=nll, coverage=math.nan, bias=math.nan)
     e = (df.observed - df.measured_mean).to_numpy()
     sd = df.measured_sd.to_numpy()
     return dict(
         rmse=float(np.sqrt(np.mean(e**2))),
         wrmse=float(np.sqrt(np.average(e**2, weights=sd**-2))),
-        nll=float(df.nll.mean()),
+        nll=nll,
         coverage=float(np.mean(np.abs(e) <= sd)),
         bias=float(e.mean()),
     )
@@ -33,7 +40,7 @@ def _vector(values, names):
     return dict(zip(names, values, strict=True))
 
 
-def _solve(problem, start, regularize, curvature=True):
+def _attempt(problem, start, regularize, curvature=True):
     try:
         first = problem.solve(start, regularize=regularize, curvature=curvature)
     except (RuntimeError, ArithmeticError, ValueError):
@@ -41,7 +48,7 @@ def _solve(problem, start, regularize, curvature=True):
     if first is not None and first.success:
         return first
     retry = problem.start()
-    if problem.k:
+    if problem.fit_scatter:
         retry[problem.k - 1] = math.log(problem.o.scatter_median)
     if problem.nc:
         retry[-problem.nc :] = 0.0
@@ -49,6 +56,33 @@ def _solve(problem, start, regularize, curvature=True):
     if first is not None and not second.success and second.nll > first.nll:
         return first
     return second
+
+
+def _solve(problem, start, regularize, curvature=True):
+    """Optional reproducible dispersed starts in the same objective and measure."""
+    if problem.o.starts == 1 or not problem.size:
+        return _attempt(problem, start, regularize, curvature)
+    rng = np.random.default_rng(problem.o.seed)
+    candidates = []
+    for i in range(problem.o.starts):
+        initial = start
+        if i:
+            scale = np.maximum(1.0, abs(start.numpy()))
+            z = start.numpy() + 0.5 * rng.normal(size=problem.size) * scale
+            initial = torch.as_tensor(np.clip(z, problem.low, problem.high))
+        try:
+            fit = problem.solve(initial, regularize=regularize, curvature=False)
+            loss = float(problem.objective(fit.z, regularize).detach())
+            if math.isfinite(loss):
+                candidates.append((fit.success, loss, fit.z))
+        except (RuntimeError, ArithmeticError, ValueError):
+            continue
+    if not candidates:
+        return _attempt(problem, start, regularize, curvature)
+    best = min(candidates, key=lambda v: (not v[0], v[1]))
+    fit = _attempt(problem, best[2], regularize, curvature)
+    fit.message += f" | {sum(c[0] for c in candidates)}/{problem.o.starts} starts converged"
+    return fit
 
 
 class Model:
@@ -60,6 +94,7 @@ class Model:
         *,
         target="y",
         parameters=None,
+        strict_names=False,
         initial=None,
         fixed=None,
         bounds=None,
@@ -70,6 +105,7 @@ class Model:
         self.equation = equation
         self.target = target
         self.parameters = parameters
+        self.strict_names = strict_names
         self.initial = initial
         self.fixed = fixed
         self.bounds = bounds
@@ -85,11 +121,19 @@ class Model:
         kwargs.setdefault("complexity", item.complexity)
         return cls(item.equation, parameters=list(item.initial), initial=item.initial, **kwargs)
 
-    def _prepare(self, data, errors=None, *, correlations=None, covariance=None, **kwargs):
+    def _prepare(
+        self, data, errors=None, *, correlations=None, covariance=None, censoring=None, **kwargs
+    ):
         frame = pd.DataFrame(data)
         if len(frame) < 2:
             raise ValueError("Fit requires at least two rows")
-        formula = Formula(self.equation, frame.columns, self.target, self.parameters)
+        formula = Formula(
+            self.equation,
+            frame.columns,
+            self.target,
+            self.parameters,
+            strict_names=kwargs.pop("strict_names", self.strict_names),
+        )
         for key in ("initial", "fixed", "bounds", "priors", "constraints"):
             if key not in kwargs and getattr(self, key) is not None:
                 kwargs[key] = getattr(self, key)
@@ -99,7 +143,13 @@ class Model:
         kwargs["initial"] = _vector(kwargs.get("initial"), free)
         options = Options(**kwargs)
         obs = Observations.read(
-            frame, formula.variables, self.target, errors, correlations, covariance
+            frame,
+            formula.variables,
+            self.target,
+            errors,
+            correlations,
+            covariance,
+            censoring=censoring,
         )
         return formula, obs, options
 
@@ -121,6 +171,8 @@ class Model:
                 raise ValueError("Require 2 <= folds <= number of rows")
             labels = np.random.default_rng(random_state).permutation(n) % folds
         else:
+            if isinstance(folds, pd.Series) and not folds.index.equals(obs.frame.index):
+                raise ValueError("Fold index differs from data")
             labels = np.asarray(folds)
             if labels.shape != (n,) or pd.isna(labels).any() or len(pd.unique(labels)) < 2:
                 raise ValueError(
@@ -145,12 +197,38 @@ class Model:
         return CVResult(predictions, fitted, _metrics(predictions))
 
     def _fit(self, formula, obs, options):
+        if obs.censoring is not None and "detected" not in obs.censoring:
+            raise ValueError("Fitting requires at least one detected response")
         model = Regression(formula, obs, options)
         joint = Problem(model)
         map_mode = options.estimator == "map"
-        fit = _solve(joint, joint.start(), map_mode)
+        start = joint.start()
+        exact = model.ym == 0
+        if model.censored is not None:
+            exact &= model.censored == 0
+        check_zero = joint.fit_scatter and bool(exact.any())
+        half_cauchy = map_mode and options.scatter_prior == "half_cauchy"
+        interpolation = (
+            check_zero and (half_cauchy or not map_mode or options.statistics)
+            and joint.interpolates_exact_rows(start, exact)
+        )
+        if interpolation and (half_cauchy or not map_mode):
+            raise ScatterInterpolationError(
+                "Possible interpolation of exact detections. The likelihood can diverge at "
+                "zero scatter. Check measurement errors or use MAP with lognormal scatter"
+            )
+        fit = _solve(joint, start, map_mode)
         stats = {}
         warnings = []
+        if check_zero and (half_cauchy or not map_mode) and joint.at_scatter_floor(fit):
+            raise ValueError(
+                "Scatter reached its numerical floor with exact detections. "
+                "Check for interpolation or use MAP with lognormal scatter"
+            )
+        if check_zero and (half_cauchy or (map_mode and isinstance(options.scatter_prior, Prior))):
+            warnings.append(
+                "Check posterior propriety near zero if the model can interpolate exact detections"
+            )
         if options.statistics:
             host = Problem(model, host=True) if model.d else None
             if map_mode:
@@ -169,7 +247,11 @@ class Model:
                 except (RuntimeError, ArithmeticError, ValueError) as exc:
                     warnings.append(f"Predictor evidence failed: {exc}")
             try:
+                if interpolation:
+                    raise ValueError("Possible interpolation of exact detections. AIC/BIC unavailable")
                 ml = _solve(joint, fit.z, False, False) if map_mode else fit
+                if check_zero and joint.at_scatter_floor(ml):
+                    raise ValueError("ML scatter reached its floor with exact detections. AIC/BIC unavailable")
                 hx = _solve(host, host.start(), False, False) if host else None
                 if ml.success and (hx is None or hx.success):
                     dev = 2 * (ml.nll - (hx.nll if hx else 0.0))
@@ -225,15 +307,19 @@ class FitResult:
             spec.complexity if spec.complexity is not None else model.formula.complexity
         )
         self.estimator = model.options.estimator
-        names = list(problem.free) + [SCATTER]
+        names = list(problem.free) + ([SCATTER] if problem.fit_scatter else [])
         self.covariance = pd.DataFrame(fit.covariance, index=names, columns=names, dtype=float)
         self.standard_errors = pd.Series(np.sqrt(np.diag(self.covariance)), index=names)
-        self.scatter_error = float(self.standard_errors[SCATTER])
-        self.parameter_errors = self.standard_errors.drop(SCATTER).to_dict()
+        self.scatter_error = float(self.standard_errors.get(SCATTER, 0.0))
+        self.parameter_errors = self.standard_errors.drop(SCATTER, errors="ignore").to_dict()
         self.population_mean = self.population_covariance = None
         if model.d:
             mu, T = fit.args[2:]
             cols = [model.formula.variables[j] for j in model.cols]
+            if model.mixture:
+                w, means, covs = model.mixture
+                mu = w @ means
+                T = (w[:, None, None] * covs).sum(0) + (means - mu).T @ (w[:, None] * (means - mu))
             self.population_mean = pd.Series((model.center + model.scale * mu).numpy(), index=cols)
             self.population_covariance = pd.DataFrame(
                 (T * torch.outer(model.scale, model.scale)).numpy(), index=cols, columns=cols
@@ -261,33 +347,62 @@ class FitResult:
         tangent = float(self.predictions.tangent_error.max(skipna=False))
         ess = report["min_effective_samples"]
         rank = 0
+        condition = math.nan
+        weak_direction = {}
         if problem.free:
 
-            def at_observations(z):
-                return model.formula(model.x, problem.coeff(z))
-
-            jac = torch.autograd.functional.jacobian(
-                at_observations, fit.z[: problem.k - 1], vectorize=True
-            )
+            latent_tensor = torch.as_tensor(self.latent_means.to_numpy())
+            jac = coefficient_jacobian(problem, latent_tensor, fit.z[: len(problem.free)])
             if torch.isfinite(jac).all():
-                rank = int(torch.linalg.matrix_rank(jac))
+                # Normalize columns so that changing coefficient units cannot
+                # turn a well-conditioned design into an apparently singular one.
+                norms = torch.linalg.vector_norm(jac, dim=0)
+                scale = norms.masked_fill(norms == 0, 1.0)
+                normalized = jac / scale
+                _, sv, vh = torch.linalg.svd(normalized, full_matrices=jac.shape[0] < jac.shape[1])
+                rank = int((sv > sv[0] * max(jac.shape) * torch.finfo(jac.dtype).eps).sum())
+                condition = float(sv[0] / sv[-1]) if rank == len(problem.free) else math.inf
+                if condition > 1e6:
+                    direction = vh[-1] / scale
+                    weak_direction = dict(
+                        zip(problem.free, (direction / direction.abs().max()).tolist())
+                    )
             if rank < len(problem.free):
                 warnings.append(
-                    "Coefficient Jacobian is rank deficient at the observed predictors"
+                    "Coefficient Jacobian is rank deficient at predictor posterior means"
                 )
+            elif condition > 1e6:
+                warnings.append("Nearly dependent coefficient effects. Inspect weak_direction")
         if not fit.success:
             warnings.append("Numerical optimizer did not converge")
-        if fit.covariance is None:
+        if problem.k and fit.covariance is None:
             warnings.append("Local uncertainty unavailable at a boundary or invalid curvature")
         if tangent > 0.25 or not np.isfinite(tangent):
             warnings.append("Check tangent approximation with integration='quadrature'")
         if ess is not None and ess < 0.1 * model.options.samples:
             warnings.append("Low effective sample count. Check integration with more samples")
+        if problem.fit_scatter and self.intrinsic_scatter <= float(model.ym.median()):
+            warnings.append("Scatter is below typical measurement noise. Check prior sensitivity")
         self.diagnostics = dict(
+            scatter_prior=(
+                "fixed"
+                if not problem.fit_scatter
+                else (
+                    "none"
+                    if self.estimator == "ml"
+                    else (
+                        "custom"
+                        if isinstance(model.options.scatter_prior, Prior)
+                        else model.options.scatter_prior or "lognormal"
+                    )
+                )
+            ),
             message=fit.message,
             iterations=fit.iterations,
             gradient=fit.gradient,
             coefficient_rank=rank,
+            coefficient_condition=condition,
+            weak_direction=weak_direction,
             logdet=fit.logdet,
             boundary=fit.boundary,
             affine=model.affine,
@@ -298,13 +413,116 @@ class FitResult:
         )
         self.cv = None
 
+    def sensitivity(self, scenarios):
+        """Refit named prior, estimator or integration choices on the same observations."""
+        m = self._engine
+        rows = []
+        for name, changes in scenarios.items():
+            allowed = {
+                "priors",
+                "scatter_prior",
+                "scatter_median",
+                "scatter_log_sd",
+                "fixed_scatter",
+                "reference",
+                "eta",
+                "estimator",
+                "population",
+                "integration",
+                "samples",
+                "seed",
+                "robust",
+            }
+            if set(changes) - allowed:
+                raise ValueError(f"Unsupported sensitivity options: {set(changes) - allowed}")
+            if changes.get("fixed_scatter") is not None and "scatter_prior" not in changes:
+                changes = dict(changes, scatter_prior=None)
+            options = replace(m.options, statistics=False, **changes)
+            result = self.model._fit(m.formula, m.data, options)
+            rows.append(
+                dict(
+                    scenario=name,
+                    converged=result.converged,
+                    coefficients=result.coefficients,
+                    intrinsic_scatter=result.intrinsic_scatter,
+                    delta_scatter=result.intrinsic_scatter - self.intrinsic_scatter,
+                    nll=result.stats["nll"],
+                    warnings=result.diagnostics["warnings"],
+                )
+            )
+        return pd.DataFrame(rows).set_index("scenario")
+
     def _predict(self, obs):
         m = self._engine
         pred = Regression(m.formula, obs, m.options, training=m)
         return pred.evaluate(*self._args, report=True)[2]
 
+    def bootstrap(self, n_resamples=500, *, seed=42):
+        """Resample complete rows and refit the specified model."""
+        from .sampling import bootstrap
+
+        return bootstrap(self, n_resamples, seed=seed)
+
+    def sample_posterior(self, draws=1000, *, warmup=500, chains=4, seed=42):
+        """Draw joint posterior samples from a converged MAP fit."""
+        from .sampling import sample_posterior
+
+        return sample_posterior(self, draws, warmup=warmup, chains=chains, seed=seed)
+
+    def check_integration(self, *, samples=None, seeds=(42, 73)):
+        """Compare conditional scores for direct integration at the fitted parameters."""
+        m = self._engine
+        if samples is None:
+            samples = 2 * m.options.samples
+        rows = []
+        for seed in seeds:
+            options = replace(m.options, samples=samples, seed=seed, integration="quadrature")
+            engine = Regression(m.formula, m.data, options, training=m)
+            report = engine.evaluate(*self._args, report=True)[2]
+            alt = report["predictions"]
+            rows.append(
+                dict(
+                    seed=seed,
+                    samples=samples if engine.grid else 0,
+                    nll=alt.nll.mean(),
+                    delta_nll=alt.nll.mean() - self.stats["nll"],
+                    max_abs_delta_nll=(alt.nll - self.predictions.nll).abs().max(),
+                    max_abs_delta_mean=(alt.measured_mean - self.predictions.measured_mean)
+                    .abs()
+                    .max(),
+                    min_effective_samples=report["min_effective_samples"],
+                )
+            )
+        return pd.DataFrame(rows)
+
+    def plot_residuals(self, *, ax=None):
+        """Plot standardized in-sample residuals against fitted measured means."""
+        import matplotlib.pyplot as plt
+
+        if ax is None:
+            _, ax = plt.subplots(figsize=(7, 4), layout="constrained")
+        p = self.predictions
+        if "censoring" in p:
+            p = p[p.censoring == "detected"]
+        ax.axhline(0, color="#364353", ls="--", lw=1)
+        ax.scatter(
+            p.measured_mean,
+            (p.observed - p.measured_mean) / p.measured_sd,
+            color="#097662",
+            alpha=0.7,
+        )
+        ax.set(xlabel="Predicted measured mean", ylabel="Standardized residual")
+        return ax
+
     def predict(
-        self, data, errors=None, *, correlations=None, covariance=None, return_latent=False
+        self,
+        data,
+        errors=None,
+        *,
+        correlations=None,
+        covariance=None,
+        censoring=None,
+        return_latent=False,
     ):
         """Pass new measurement uncertainties with new observations. y is optional."""
         m = self._engine
@@ -317,6 +535,7 @@ class FitResult:
             covariance,
             prediction=True,
             active=m.data.active,
+            censoring=censoring,
         )
         report = self._predict(obs)
         if self.model.target not in pd.DataFrame(data):

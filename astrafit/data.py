@@ -43,6 +43,15 @@ def from_arrays(X, y, *, X_err=None, y_err=None, names=None, target="y"):
         else:
             inputs = [("_std", bars)]
         for suffix, part in inputs:
+            if isinstance(X, pd.DataFrame) and isinstance(part, (pd.DataFrame, pd.Series)):
+                if not part.index.equals(frame.index):
+                    raise ValueError("Error bar index differs from data")
+                if (
+                    bars is X_err
+                    and isinstance(part, pd.DataFrame)
+                    and not part.columns.equals(X.columns)
+                ):
+                    raise ValueError("Predictor error columns must match X in order")
             raw = np.asarray(part, dtype=float)
             if len(keys) == 1 and raw.ndim == 1:
                 raw = raw[:, None]
@@ -95,6 +104,7 @@ def as_bounds(constraints):
             Bound(k, -math.inf if v[0] is None else v[0], math.inf if v[1] is None else v[1])
             for k, v in constraints.items()
         )
+    constraints = tuple(constraints)
     if not all(isinstance(b, Bound) for b in constraints):
         raise TypeError("constraints must contain Bound objects")
     return tuple(constraints)
@@ -176,6 +186,8 @@ class Observations:
     plus: torch.Tensor
     covariance: torch.Tensor
     active: tuple
+    has_response: bool = True
+    censoring: np.ndarray | None = None
 
     @classmethod
     def read(
@@ -189,11 +201,13 @@ class Observations:
         *,
         prediction=False,
         active=None,
+        censoring=None,
     ):
         frame = pd.DataFrame(frame)
         if not len(frame) or not frame.columns.is_unique:
             raise ValueError("Supply nonempty data with unique column names")
-        if target not in frame:
+        has_response = target in frame
+        if not has_response:
             if not prediction:
                 raise ValueError(f"Missing response {target!r}")
             frame = frame.assign(**{target: 0.0})
@@ -246,7 +260,26 @@ class Observations:
             if set(cols) - set(active):
                 raise ValueError("Cannot introduce uncertainty on a predictor trained as exact")
             cols = active
-        return cls(frame, keys, values, lo, hi, S, cols)
+        if censoring is not None:
+            if not has_response:
+                raise ValueError("Censoring requires observed response thresholds")
+            if isinstance(censoring, str):
+                if censoring not in frame:
+                    raise ValueError("Missing censoring column")
+                censoring = frame[censoring]
+            if isinstance(censoring, pd.Series) and not frame.index.equals(censoring.index):
+                raise ValueError("Censoring index differs from data")
+            censoring = np.asarray(censoring)
+            if (
+                censoring.shape != (len(frame),)
+                or pd.isna(censoring).any()
+                or not np.isin(censoring, ["upper", "lower", "detected"]).all()
+            ):
+                raise ValueError("Use one censoring label per row: upper, lower or detected")
+            if ((lo[:, -1] != hi[:, -1]) & torch.tensor(censoring != "detected")).any():
+                raise ValueError("Censored rows require symmetric response errors")
+            censoring = censoring.copy()
+        return cls(frame, keys, values, lo, hi, S, cols, has_response, censoring)
 
     def subset(self, indices):
         return Observations(
@@ -257,6 +290,8 @@ class Observations:
             self.plus[indices],
             self.covariance[indices],
             self.active,
+            self.has_response,
+            None if self.censoring is None else self.censoring[indices],
         )
 
 

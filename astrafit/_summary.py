@@ -73,7 +73,9 @@ def format_summary(result):
         lambda match: f"{float(match[0]):.6g}",
         result.fitted_equation,
     )
-    estimator = "Maximum a posteriori (MAP)" if result.estimator == "map" else "Maximum likelihood (ML)"
+    estimator = (
+        "Maximum a posteriori (MAP)" if result.estimator == "map" else "Maximum likelihood (ML)"
+    )
     status = "Converged" if result.converged else "Did not converge"
     accent = "#13847e" if result.converged else "#c36320"
     param_table = _table(
@@ -89,7 +91,7 @@ def format_summary(result):
         "</div>"
         '<div style="margin:0.7em 0;overflow-wrap:anywhere">'
         f'<code style="white-space:normal" title="{escape(equation)}">'
-        f'{escape(str(result.model.target))} ≈ {escape(expression)}</code></div>'
+        f"{escape(str(result.model.target))} ≈ {escape(expression)}</code></div>"
         '<div style="display:flex;flex-wrap:wrap;gap:1em;align-items:flex-start;margin-bottom:0.6em">'
         f"{param_table}{stats_table}</div>{alerts}</div>"
     )

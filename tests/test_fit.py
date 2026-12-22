@@ -10,9 +10,7 @@ import astrafit as af
 
 def line(n=57):
     x = np.linspace(-2.0, 2.0, n)
-    return pd.DataFrame(
-        dict(x=x, y=2.1 * x + 0.7 + 0.12 * np.sin(15 * x)), index=np.arange(n) + 42
-    )
+    return pd.DataFrame(dict(x=x, y=2.1 * x + 0.7 + 0.12 * np.sin(15 * x)), index=np.arange(n) + 42)
 
 
 def test_array_input_and_rank_diagnostic():

@@ -2,10 +2,12 @@
 
 import ast
 from collections import Counter
+from copy import deepcopy
 from dataclasses import dataclass
 import math
 import operator
 import re
+import sys
 
 import numpy as np
 import sympy as sp
@@ -49,14 +51,82 @@ _MATH = {
 _MATH["Abs"] = _MATH["abs"]
 
 
+def _sensitive(node):
+    """Only plain nonzero scalar divisors and nonnegative integer powers are safe."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        return node.func.id in ("log", "ln", "log10", "sqrt", "tan")
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Pow)):
+        value = node.right
+        if not isinstance(value, ast.Constant) or type(value.value) not in (int, float):
+            return True
+        if isinstance(node.op, ast.Div):
+            return value.value == 0
+        return value.value < 0 or (type(value.value) is float and not value.value.is_integer())
+    return False
+
+
+def _unevaluated(op, a, b):
+    # Only for display. SymPy's ordinary constructors can cancel a denominator
+    # even before an explicit simplify() or lambdify() call.
+    if isinstance(op, ast.Sub):
+        return sp.Add(a, sp.Mul(-1, b, evaluate=False), evaluate=False)
+    if isinstance(op, ast.Div):
+        return sp.Mul(a, sp.Pow(b, -1, evaluate=False), evaluate=False)
+    return {ast.Add: sp.Add, ast.Mult: sp.Mul, ast.Pow: sp.Pow}[type(op)](a, b, evaluate=False)
+
+
+def _tree_value(root, inputs, x):
+    """Evaluate validated arithmetic directly, propagating invalid intermediates."""
+    invalid = None
+
+    def visit(node):
+        nonlocal invalid
+        if isinstance(node, ast.Name):
+            v = inputs[node.id]
+            return v if torch.is_tensor(v) else x.new_tensor(v)
+        if isinstance(node, ast.Constant):
+            return x.new_tensor(float(node.value))
+        if isinstance(node, ast.UnaryOp):
+            arg = visit(node.operand)
+            return -arg if isinstance(node.op, ast.USub) else arg
+        if isinstance(node, ast.Call):
+            name = {"ln": "log", "Abs": "abs"}.get(node.func.id, node.func.id)
+            arg = visit(node.args[0])
+            value = arg**3 if name == "cube" else getattr(torch, name)(arg)
+        else:
+            value = _BINARY[type(node.op)](visit(node.left), visit(node.right))
+        # exp(log(0)), 1/(1/0) and nan**0 can all yield a finite final result.
+        bad = ~torch.isfinite(value.detach())
+        invalid = bad if invalid is None else invalid | bad
+        return value
+
+    result = visit(root) + x.new_zeros(x.shape[:-1])
+    return result.masked_fill(invalid, math.nan) if invalid is not None else result
+
+
+class _Substitute(ast.NodeTransformer):
+    def __init__(self, values):
+        self.values = values
+
+    def visit_Name(self, node):
+        if node.id not in self.values:
+            return node
+        # Negative literals require a unary node to preserve power precedence.
+        return ast.parse(repr(float(self.values[node.id])), mode="eval").body
+
+
 def _parse(text, *, search=False, tie=True):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Expected a nonempty equation string")
     try:
         root = ast.parse(text.strip().replace("^", "**"), mode="eval").body
-    except SyntaxError as exc:
+    except (SyntaxError, RecursionError) as exc:
         raise ValueError(f"Invalid formula: {text}") from exc
-    seeds, slots, names = {}, {}, {}
+    guarded = any(_sensitive(node) for node in ast.walk(root))
+    if guarded and search:
+        # Reject invalid literals (e.g. x/0) before introducing adjustable slots.
+        _parse(text)
+    seeds, slots, names, replacements = {}, {}, {}, {}
     count = 0
 
     def visit(node, fixed=False):
@@ -71,23 +141,34 @@ def _parse(text, *, search=False, tie=True):
                 raise ValueError("Numeric search expressions reserve p0, p1, ...")
             return names.setdefault(node.id, sp.Symbol(node.id))
         if isinstance(node, ast.Constant) and type(node.value) in (float, int):
-            if not math.isfinite(node.value):
+            if not -sys.float_info.max <= node.value <= sys.float_info.max:
                 raise ValueError("Nonfinite number")
             if search and not fixed:
                 key = node.value if tie else len(slots)
                 p = slots.setdefault(key, sp.Symbol(f"p{len(slots)}"))
                 seeds[p] = float(node.value)
+                replacements[node] = ast.Name(id=p.name, ctx=ast.Load())
                 return p
             return sp.sympify(node.value)
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
             arg = visit(node.operand, fixed)
+            if guarded and isinstance(node.op, ast.USub) and arg.free_symbols:
+                return sp.Mul(-1, arg, evaluate=False)
             return -arg if isinstance(node.op, ast.USub) else arg
         if (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
             and (node.func.id in _FUNCTIONS and len(node.args) == 1 and not node.keywords)
         ):
-            return _FUNCTIONS[node.func.id](visit(node.args[0], fixed))
+            name = node.func.id
+            arg = visit(node.args[0], fixed)
+            if guarded and arg.free_symbols:
+                if name in ("square", "cube"):
+                    return sp.Pow(arg, 2 if name == "square" else 3, evaluate=False)
+                if name == "log10":
+                    return _unevaluated(ast.Div(), sp.log(arg, evaluate=False), sp.log(10))
+                return _FUNCTIONS[name](arg, evaluate=False)
+            return _FUNCTIONS[name](arg)
         if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
             a = visit(node.left, fixed)
             power = isinstance(node.op, ast.Pow)
@@ -97,14 +178,45 @@ def _parse(text, *, search=False, tie=True):
             if power and b.is_number and (not b.is_real or abs(float(b)) > 100):
                 raise ValueError("Fixed exponents must be real and within [-100, 100]")
             if power and a.is_number and b.is_number:
-                return sp.Float(float(a) ** float(b))
+                try:
+                    value = sp.Float(float(a) ** float(b))
+                except (TypeError, ArithmeticError) as exc:
+                    raise ValueError("Power has no finite real value") from exc
+                return value
+            if guarded and (a.free_symbols or b.free_symbols):
+                if isinstance(node.op, ast.Div) and b.is_zero:
+                    raise ValueError("Division by zero")
+                return _unevaluated(node.op, a, b)
             return _BINARY[type(node.op)](a, b)
         raise ValueError(f"Unsupported syntax in {text!r}")
 
     expr = visit(root)
     if expr.has(sp.zoo, sp.nan, sp.oo, -sp.oo, sp.I):
         raise ValueError("Expression has no finite real value")
-    return expr, seeds, tuple(name for name, v in names.items() if v in expr.free_symbols), count
+    # Keep canceled names visible to response, predictor and strict-name checks.
+    guarded |= not set(names.values()) <= expr.free_symbols
+    # Algebra can introduce names like E or combine allowed powers into an
+    # exponent outside the input grammar. Keep these forms round-trippable.
+    guarded |= expr.has(sp.E, sp.pi) or any(
+        p.exp.is_Integer and abs(int(p.exp)) > 100 for p in expr.atoms(sp.Pow)
+    )
+    if search and tie:
+        counts = Counter(slot.id for slot in replacements.values())
+        guarded |= any(
+            isinstance(n, ast.BinOp)
+            and isinstance(n.op, ast.Div)
+            and n.right in replacements
+            and counts[replacements[n.right].id] > 1
+            for n in ast.walk(root)
+        )
+    if guarded and replacements:
+
+        class ReplaceLiterals(ast.NodeTransformer):
+            def visit_Constant(self, node):
+                return replacements.get(node, node)
+
+        root = ReplaceLiterals().visit(root)
+    return expr, seeds, tuple(names), count, root if guarded else None
 
 
 def complexity(equation):
@@ -113,8 +225,9 @@ def complexity(equation):
 
 
 def simplify(equation):
-    """Return simplified symbolic text. Numerical constants remain fixed."""
-    return str(sp.factor_terms(_parse(equation)[0]))
+    """Factor safe algebra and retain the original operations for sensitive domains."""
+    expr, _, _, _, tree = _parse(equation)
+    return ast.unparse(tree) if tree is not None else str(sp.factor_terms(expr))
 
 
 @dataclass(frozen=True)
@@ -129,7 +242,10 @@ class Template:
         """Canonical key under renaming of a small number of free coefficients."""
         from itertools import permutations
 
-        expr = _parse(self.equation)[0]
+        expr, _, _, _, tree = _parse(self.equation)
+        if tree is not None:
+            # Search slots already follow first occurrence for guarded formulas.
+            return ast.unparse(tree)
         ps = [sp.Symbol(n) for n in self.initial]
         if len(ps) > 5:
             return str(expr)
@@ -138,7 +254,9 @@ class Template:
 
 def parameterize(text, *, tie=True):
     """Turn search constants into slots. Preserve integer powers and multiplicities."""
-    expr, seeds, _, size = _parse(text, search=True, tie=tie)
+    expr, seeds, _, size, tree = _parse(text, search=True, tie=tie)
+    if tree is not None:
+        return Template(ast.unparse(tree), {p.name: v for p, v in seeds.items()}, size, text)
     counts = Counter(v for v in sp.preorder_traversal(expr) if v in seeds)
     shared = {v for v, n in counts.items() if n > 1}
 
@@ -210,15 +328,17 @@ def _latex_target(target):
 
 
 class Formula:
-    def __init__(self, text, columns, target, parameters=None):
-        self.expr, _, names, self.complexity = _parse(text)
+    def __init__(self, text, columns, target, parameters=None, *, strict_names=False):
+        self.expr, _, names, self.complexity, self.tree = _parse(text)
         if target in names:
             raise ValueError("Response cannot appear in its own equation")
         if parameters is None:
             unknown = [s for s in names if s not in columns]
-            missing = [s for s in unknown if re.fullmatch(r"x\d+", s)]
+            missing = [s for s in unknown if re.fullmatch(r"x_?\d+", s)]
             if missing:
                 raise ValueError(f"Missing predictor columns: {missing}")
+            if strict_names and unknown:
+                raise ValueError(f"Missing columns or undeclared parameters: {unknown}")
             parameters = unknown
         elif isinstance(parameters, str):
             parameters = [parameters]
@@ -229,15 +349,21 @@ class Formula:
         missing = set(self.variables) - set(columns)
         if missing:
             raise ValueError(f"Missing predictor columns: {sorted(missing)}")
-        symbols = [sp.Symbol(n) for n in self.variables + self.params]
-        self.fn = sp.lambdify(
-            symbols, self.expr, modules=[_MATH, "math"], dummify=True, docstring_limit=0
-        )
+        if self.tree is None:
+            symbols = [sp.Symbol(n) for n in self.variables + self.params]
+            self.fn = sp.lambdify(
+                symbols, self.expr, modules=[_MATH, "math"], dummify=True, docstring_limit=0
+            )
 
     def __call__(self, x, coeff):
+        if self.tree is not None:
+            inputs = dict(zip(self.variables + self.params, (*x.unbind(-1), *coeff), strict=True))
+            return _tree_value(self.tree, inputs, x)
         return self.fn(*x.unbind(-1), *coeff) + x.new_zeros(x.shape[:-1])
 
     def render(self, values):
+        if self.tree is not None:
+            return ast.unparse(_Substitute(values).visit(deepcopy(self.tree)))
         return str(
             self.expr.xreplace({sp.Symbol(k): sp.Float(float(v), 15) for k, v in values.items()})
         )
@@ -253,6 +379,9 @@ class Formula:
                 width = _latex_number(se) if math.isfinite(se) else r"\mathrm{N/A}"
                 labels[symbol] = rf"\left({_latex_number(value)} \pm {width}\right)"
             else:
+                if self.tree is not None and value < 0:
+                    labels[symbol] = rf"\left({_latex_number(value)}\right)"
+                    continue
                 if value < 0:
                     signs[symbol] = -symbol
                 number = _latex_number(abs(value))
@@ -263,6 +392,15 @@ class Formula:
 
     def affine(self, cols):
         syms = [sp.Symbol(self.variables[j]) for j in cols]
+        if self.tree is not None:
+            active = {s.name for s in syms}
+            for node in ast.walk(self.tree):
+                if not _sensitive(node):
+                    continue
+                division = isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)
+                scope = node.right if division else node
+                if any(isinstance(n, ast.Name) and n.id in active for n in ast.walk(scope)):
+                    return False
         return not syms or bool(
             self.expr.is_polynomial(*syms) and sp.Poly(self.expr, *syms).total_degree() <= 1
         )

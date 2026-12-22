@@ -97,8 +97,13 @@ so the equation has a valid domain. Review poor effective sample counts.
 ## Estimation and local errors
 
 Training data determine numerical standardization. The likelihood includes
-the predictor density Jacobian. The initial fit uses least squares with
-measured predictors fixed. L-BFGS-B then optimizes the integrated density
+the predictor density Jacobian. The initial fit uses least squares. With
+active bounds, initialization, numerical coefficient scaling and tangent
+expansion use predictor posterior means under a reference standard normal
+in training coordinates. Exact cells remain fixed. We express the tangent
+relative to measured inputs for noise conditioning. Direct integration
+evaluates the equation on latent draws. Neither path clips measurements.
+L-BFGS-B then optimizes the integrated density
 with gradients from PyTorch. The default MAP priors are independent normals
 for coefficients (mean zero and SD 10), a normal on log scatter (median
 scatter 0.4, log SD 1), normals for population means (reference center,
@@ -117,7 +122,8 @@ standardized predictor means, natural logs of standardized population
 widths and the strict lower triangle of a unit-diagonal factor (row order).
 Normalize its rows to obtain $L$ and set $R=LL^\top$. The mode uses free
 correlation entries as the correlation measure. The Jacobian
-$\log J=(d+1)\log|R|/2$ enters the Laplace integral only.
+$\log J=(d+1)\log|R|/2$ enters the Laplace integral and the transformed
+MCMC target. The reported mode omits this term.
 The Hessian is of the negative log posterior for MAP or negative log
 likelihood for ML. Invert the **full** Hessian before extracting the
 coefficient and scatter block, and multiply the log-scatter row and column
@@ -129,7 +135,7 @@ boundary or singular curvature suppresses corresponding uncertainty
 and evidence estimates. Small sample sizes, multiple modes, data poorly
 constraining the population, and proximity to coefficient bounds can
 invalidate the one-mode approximation even at a successful optimum.
-The scatter parameter is positive. A lognormal prior assigns no mass to
+Free scatter is positive. A lognormal prior assigns no mass to
 exactly zero intrinsic scatter.
 
 ## Ranking different equations
@@ -150,7 +156,7 @@ No Laplace evidence is reported for a pure ML fit.
 
 For conditional AIC and BIC, separately maximize the joint and predictor-only
 likelihoods with no prior. Let $D=-2(\ell_{XY}^{\max}-\ell_X^{\max})$ and
-$q$ be the number of free equation coefficients plus scatter. The scores
+$q$ be the number of free equation coefficients plus one if scatter is estimated. The scores
 are $D+2q$ and $D+q\log n$. These differences of information criteria use
 the cancellation of the shared population parameter count. In general,
 $D$ differs from the conditional deviance evaluated at the joint mode.
@@ -169,3 +175,55 @@ rows. It favors the simpler model at a tie and uses the first minimizing
 interval. This tunes a selection rule over a fixed library. Evaluating
 discovery requires new data or an outer split that includes search,
 simplification and tuning inside its training portion.
+
+## Weakly identified scatter
+
+MAP is defined with respect to **log scatter**. A normalized custom density
+on positive physical scatter contributes its log density plus log scatter
+to this objective. The standard lognormal prior is unchanged. Its pull can
+be substantial near the measurement floor, especially for small samples.
+The warning when the estimate falls below the median lower response width
+is a heuristic. Try alternate scales and compare a fixed zero model where
+supported. Fixed scatter contributes no free coordinate, penalty or prior.
+At zero the response kernel is used directly when the propagated variance
+also vanishes. Requiring positive response widths avoids singular conditional
+densities on the integration grid. An ML estimate near zero is a boundary
+case even if the finite log-scale cutoff was never reached. Symmetric
+Hessian intervals can extend below zero and can have poor coverage.
+
+The optional half-Cauchy prior with scale $A$ has density
+$2/[\pi A(1+(s/A)^2)]$ on positive physical scatter. Its median is $A$.
+After including the log-coordinate Jacobian, the negative log prior is
+$\log\pi+\log\cosh(\log s-\log A)$. The implementation uses a stable
+log-sum-exp calculation. MAP, Laplace evidence and sampling all use this
+same normalized density in log coordinates. See the
+[scatter prior study](scatter-priors.md) for calibration, coverage
+and cautions about exact detections.
+
+An exactly interpolated detection with exact predictors contributes a
+density proportional to $1/s$. With a fixed equation and all other
+measurements having positive widths, even one such detection yields a
+divergent integral under the half-Cauchy prior. A finite local mode can
+coexist with this divergence. Free coefficients can change integrability,
+but the joint objective can still be unbounded. AstraFit screens the fully
+exact detections separately by bounded least squares, using the initial
+coefficients as a starting point. For affine or tangent fits the screen also
+includes exact responses whose noisy predictors all have zero slopes at
+initialization, and rechecks the slopes at a candidate solution.
+It treats a maximum absolute residual
+within $10^{-12}$ times the largest absolute exact response (or one when
+all are zero) as possible interpolation. The screen is conservative when
+other rows or limits would rule out a zero-scatter fit. A local search
+can also miss an interpolating solution. See the [API guide](api.md)
+for the resulting restrictions on fits and scores.
+
+## Mixtures and censoring
+
+For a detected response, combine component densities by summation with
+their prior probabilities. For an upper or lower limit, replace each
+response density by the corresponding event probability. For a fixed
+predictor mixture conditional on a physical bound H, normalize the
+weighted sum of joint component densities restricted to H by the weighted
+sum of the component gate probabilities. Forecast moments condition
+only on predictors. Use total variance across components. See the
+[observational guide](observation.md) for details.
