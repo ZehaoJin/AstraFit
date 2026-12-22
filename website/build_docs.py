@@ -203,10 +203,9 @@ for source, slug in [*sources.items(), (None, "index")]:
         md = (lib / source).read_text(encoding="utf8")
         if slug == "guide":
             md = re.sub(r'^\s*<p align="center">.*?</p>\s*', "", md, flags=re.S)
-            # The guide has its own video player in place of the README preview.
+            # The guide uses the local MP4 in place of GitHub's embedded video.
             md = re.sub(
-                r"^\[!\[[^\]\n]*\]\(docs/assets/astrafit-walkthrough\.gif\)\]"
-                r"\(docs/assets/astrafit-walkthrough\.mp4\)\s*",
+                r"^https://github\.com/user-attachments/assets/[0-9a-f-]{36}\s*(?=^### Contents$)",
                 "", md, flags=re.M,
             )
             md = re.sub(r"^### Contents\s+.*?(?=^## )", "", md, flags=re.M | re.S)

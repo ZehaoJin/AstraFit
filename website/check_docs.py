@@ -86,6 +86,11 @@ for page, doc in pages.items():
     for tag in doc.select("a[href],link[href],img[src],script[src],video[src]"):
         check_target(page, tag.get("href") or tag.get("src"))
 
+intro = sources["guide"].read_text(encoding="utf8").partition("### Contents")[0]
+clips = re.findall(r"^https://github\.com/user-attachments/assets/[0-9a-f-]{36}$", intro, re.M)
+assert len(clips) == 1, "Use a standalone GitHub video attachment in the README"
+assert clips[0] not in str(pages["guide.html"]), "The offline guide should use only the local MP4"
+
 video = lib / "docs/assets/astrafit-walkthrough.mp4"
 if video.is_file():
     player = pages["guide.html"].select_one("#walkthrough video[controls]")
