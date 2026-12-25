@@ -159,15 +159,15 @@ FIT = {
         "Quadrature evaluates nonlinear equations at possible true inputs. Affine "
         "relations can still use analytic formulas. Split predictor errors, multiple "
         "active limits or a bound with a split or censored response can require Sobol "
-        "points even in tangent mode. Nonlinear tangents trigger a warning. The deterministic `normal_grid` option requires one unrestricted population coordinate with symmetric errors. Exact covariates must stay outside this population.",
+        "points even in tangent mode. Nonlinear tangents trigger a warning. Both `adaptive` for narrow peaks and the deterministic `normal_grid` require one unrestricted population coordinate with symmetric errors. Exact covariates must stay outside this population.",
         'integration="quadrature"',
     ),
     "samples": (
         "likelihood",
-        "Default quadrature uses 512 scrambled Sobol points. The normal grid requires at least 64 points on curves.",
+        "Default quadrature uses 512 scrambled Sobol points. Normal and adaptive grids require at least 64 points on curves.",
         "Use a power of two of at least 2. Analytic calculations skip the grid and "
         "report zero integration samples. Low effective sample counts trigger a warning. "
-        "Check a denser grid with `result.check_integration()` or refit to compare estimates.",
+        "Adaptive integration can add nodes. Check a denser grid with `result.check_integration()` or refit to compare estimates.",
         "samples=2048",
     ),
     "seed": (
@@ -214,10 +214,10 @@ FIT = {
     "scatter_prior": (
         "optimizer",
         "Free MAP scatter uses a lognormal prior. ML and fixed scatter omit it.",
-        "Choose `lognormal`, `half_cauchy` or an `af.Prior` normalized on positive "
+        "Choose `lognormal`, `exponential`, `half_normal`, `half_cauchy` or an `af.Prior` normalized on positive "
         "physical scatter. AstraFit adds the log-coordinate Jacobian for a custom density. "
         "If exact detections can be interpolated, the screen can reject ML and named "
-        "half-Cauchy fits or withhold AIC and BIC for lognormal MAP.",
+        "priors with positive density at zero or withhold AIC and BIC for lognormal MAP.",
         'scatter_prior="half_cauchy"',
     ),
     "scatter_median": (
@@ -232,7 +232,7 @@ FIT = {
         "optimizer",
         "The lognormal prior has standard deviation 1 on the natural-log scale.",
         "A larger positive value spreads prior mass across a wider range of scatter "
-        "at the same median. Leave this at 1 for the named half-Cauchy prior. "
+        "at the same median. Leave this at 1 for other named families. "
         "Use `result.sensitivity(...)` to assess dependence on the prior.",
         "scatter_log_sd=2.0",
     ),

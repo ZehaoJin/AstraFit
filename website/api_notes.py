@@ -150,12 +150,30 @@ API = {
         "value minus the predicted measured mean, divided by the predicted measured SD. "
         "The plot uses the training data. Supply a Matplotlib axis or let AstraFit create one.",
     ),
+    "calibrate_scatter": (
+        "optimizer", "Set a prior using a scientifically chosen quantile.",
+        "Supply a positive threshold in response units and its prior probability. "
+        "Choose exponential, half_normal, half_cauchy or lognormal. Only lognormal "
+        "uses log_sd. Pass the returned dictionary to fit with ** or to sensitivity.",
+    ),
+    "scatter_prior_mass": (
+        "optimizer", "Inspect the implied probability below a scatter threshold.",
+        "Use a nonnegative value in response units and the same named scatter prior "
+        "keywords as fit. Omit them for the default lognormal.",
+    ),
+    "FitResult.refine_integration": (
+        "likelihood", "Refit with doubled Sobol grids until scores stabilize.",
+        "For training fits using tangent or quadrature, compare row and total log "
+        "scores at each refitted solution across grid sizes and scrambles. Inspect "
+        "integration_refinement in diagnostics. Failure to meet the checks at "
+        "max_samples raises an error. Use check_integration for fixed parameters.",
+    ),
     "FitResult.check_integration": (
         "likelihood", "Check numerical accuracy at the fitted parameters.",
         "With `samples=None`, the check doubles the configured sample count. It requests "
         "direct quadrature with each seed and reports changes in mean NLL, worst-row NLL "
         "and measured means and SDs. Use `integration=\'normal_grid\'` for an independent "
-        "deterministic comparison on suitable curves. Analytic calculations report zero points. Restricted regions "
+        "deterministic comparison or `adaptive` to refine narrow peaks. Analytic calculations report zero points. Restricted regions "
         "add joint likelihood and support checks. To see whether estimates move, use `sensitivity`.",
     ),
     "FitResult.sensitivity": (
@@ -185,7 +203,8 @@ API = {
     "FitResult.sample_posterior": (
         "intervals", "Draw from the joint posterior after a converged MAP fit.",
         "Use at least one free coordinate, two chains, eight retained draws per chain and "
-        "nonnegative warmup. The default `blocked` sampler adds a log-scatter move after "
+        "nonnegative warmup. The multimodal sampler accepts optional mode_starts, a list "
+        "of free coefficient mappings. Check chain occupancy and switches. The default `blocked` sampler adds a log-scatter move after "
         "each joint attempt when scatter is free. Both `blocked` and `mixed` choose an "
         "independent Student-t proposal 70% of the time and a local walk otherwise. "
         "`random_walk` uses only local steps. If the inverse Hessian cannot supply the "

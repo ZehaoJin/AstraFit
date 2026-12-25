@@ -172,6 +172,20 @@ The estimated intrinsic scatter is **0.110 ± 0.015**, close to the simulated va
 
 When scatter is small compared with measurement noise, the default lognormal prior can pull the estimate upward. You can [compare priors](docs/api.md#scatter-and-prior-sensitivity) with `result.sensitivity(...)`. For [`scatter_prior="half_cauchy"`](docs/scatter-priors.md), set the scale with `scatter_median` in the units of $y$.
 
+### When a fit needs a closer check
+
+- **Weak scatter.** If external knowledge places 95% of the prior mass below
+  0.2 response units, try `prior = af.calibrate_scatter(0.2, family="exponential")`
+  and pass `**prior` to `af.fit`. Inspect `af.scatter_prior_mass(0.02, **prior)`.
+  Compare [prior families](docs/scatter-priors.md) and posterior upper limits.
+- **Narrow nonlinear peaks.** For a single noisy predictor with symmetric
+  errors and unrestricted support, add [`integration="adaptive"`](docs/adaptive.md).
+  For several noisy predictors try `checked = result.refine_integration()`
+  on training data. Inspect the [accuracy checks](docs/method.md#refitting-on-doubled-grids).
+- **Competing solutions.** Try `result.sample_posterior(sampler="multimodal")`
+  after MAP. Supply plausible alternatives with `mode_starts` and inspect
+  [chain occupancy and switches](docs/sampling.md) before using intervals.
+
 | Result | Python |
 |---|---|
 | Convergence and warnings | `result.converged`, `result.diagnostics["warnings"]` |

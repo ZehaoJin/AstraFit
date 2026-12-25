@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import torch
 
+from ._adaptive import AdaptiveNormal
 from .data import as_bounds, tensor, limits, DTYPE
 from .population import GaussianMixture, combine_reports
 from .support import FixedRule, prepare
@@ -79,14 +80,16 @@ class Regression:
         if (options.exclude or options.domain is not None) and options.integration == "tangent":
             raise ValueError("Use integration='quadrature' with exclude or domain")
         self.affine = formula.affine(data.active)
-        if options.integration not in ("tangent", "quadrature", "normal_grid"):
-            raise ValueError("integration must be 'tangent', 'quadrature' or 'normal_grid'")
-        if options.integration == "normal_grid" and (
+        if options.integration not in ("tangent", "quadrature", "normal_grid", "adaptive"):
+            raise ValueError("integration must be 'tangent', 'quadrature', 'normal_grid' or 'adaptive'")
+        self.gaussian_grid = options.integration in ("normal_grid", "adaptive")
+        self.adaptive = None
+        if self.gaussian_grid and (
             d != 1 or options.constraints or options.exclude or options.domain is not None
             or (data.minus[:, self.cols[0]] != data.plus[:, self.cols[0]]).any()
         ):
             raise ValueError(
-                "normal_grid requires one noisy predictor, symmetric predictor errors "
+                f"{options.integration} requires one noisy predictor, symmetric predictor errors "
                 "and unrestricted support. Use integration='quadrature' for other cases"
             )
         if not d:
@@ -153,10 +156,12 @@ class Regression:
         self.grid = None
         if numerical.any():
             self.grid = (
-                normal_grid(options.samples, device=self.device)
-                if options.integration == "normal_grid"
+                normal_grid(options.samples, device=self.device, method=options.integration)
+                if self.gaussian_grid
                 else nodes(d, options.samples, options.seed, device=self.device)
             )
+            if options.integration == "adaptive":
+                self.adaptive = AdaptiveNormal(self.grid[0])
         if fixed_points:
             self.fixed_rule = FixedRule(self.region)
         if numerical.any() and not numerical.all() and self.region is None:
@@ -260,7 +265,7 @@ class Regression:
             draws, logw = self.fixed_rule.integrate(mu, T)
             return self._weighted(draws, logw, moments)
         base, m, C = self.gaussian(mu, T)
-        if self.grid is not None and self.options.integration == "normal_grid":
+        if self.grid is not None and self.gaussian_grid:
             # A fixed rule in standardized coordinates preserves derivatives
             # through the conditional location and scale. Exact cells have
             # zero variance, so exclude their square roots from autograd.
@@ -423,11 +428,31 @@ class Regression:
         combined["predictions"]["moment_risk"] = np.maximum.reduce(
             [p.moment_risk.to_numpy() for p in forecasts]
         )
-        if "grid_tail_risk" in forecasts[0]:
-            combined["predictions"]["grid_tail_risk"] = np.maximum.reduce(
-                [p.grid_tail_risk.to_numpy() for p in forecasts]
-            )
+        for field in ("grid_tail_risk", "adaptive_nodes", "adaptive_log_error", "adaptive_limit"):
+            if field in forecasts[0]:
+                combined["predictions"][field] = np.maximum.reduce(
+                    [p[field].to_numpy() for p in forecasts]
+                )
         return joint, cond, combined
+
+    def _adaptive_likelihood(self, coeff, s2, m, C):
+        """Integrate the response conditional on the Gaussian predictor reading."""
+        sd = C[:, 0].masked_fill(self._exact, 1.).sqrt().masked_fill(self._exact, 0.)
+        variance = s2 - self.removed[:, None]
+        sigma = (variance[:, 0] + torch.minimum(self.ym, self.yp).square()).sqrt()
+
+        def evaluate(z):
+            x = m[:, None, :] + sd[:, None, :] * z[..., None]
+            offset = x - self.z[:, None, :]
+            err = self._at(x, coeff) - (self.beta[:, None, :] * offset).sum(2) - self.y[:, None]
+            return err, self._response(
+                err, variance.expand_as(err),
+                self.ym[:, None].expand_as(err), self.yp[:, None].expand_as(err),
+            )
+
+        masses, pinned, info = self.adaptive.integrate(evaluate, sigma, self._exact[:, 0])
+        cond = torch.where(self._exact[:, 0], pinned, torch.logsumexp(masses, dim=1))
+        return cond, masses, info
 
     def _component(self, coeff, s, mu, T, *, report, hosts=None, tangent=None):
         s2 = s.square()
@@ -479,6 +504,14 @@ class Regression:
                 cond = normal_logpdf(residual, V) + updated - gate
             else:
                 cond = self._response(u - self.y, s2 + projected - self.removed, self.ym, self.yp)
+        elif self.adaptive is not None and self.data.has_response:
+            cond, masses, info = self._adaptive_likelihood(coeff, s2, m, C)
+            if report:
+                # Forecasts condition on x alone. The mesh selected using y
+                # belongs exclusively to scoring and response diagnostics.
+                signal = self._at(draws, coeff)
+                offset = draws - self.z[:, None, :]
+                measured = signal - (self.beta[:, None, :] * offset).sum(2)
         else:
             offset = draws - self.z[:, None, :]
             signal = (
@@ -493,7 +526,8 @@ class Regression:
                     self.ym[:, None].expand_as(err),
                     self.yp[:, None].expand_as(err),
                 )
-                cond = torch.logsumexp(parts + weights, dim=1)
+                masses = parts + weights
+                cond = torch.logsumexp(masses, dim=1)
             else:
                 cond = torch.zeros_like(self.y)
 
@@ -519,11 +553,14 @@ class Regression:
         if draws is not None and self.data.has_response:
             # Normalize conditional *response* contributions. These weights
             # must never be used for forecasts, which condition on x alone.
-            prob = torch.softmax(parts.detach() + weights.detach(), dim=1)
+            prob = torch.softmax(masses.detach(), dim=1)
             count = prob.square().sum(1).reciprocal()
             count = count.masked_fill(self._exact.all(1), 0.0)
             predictions["response_ess"] = count.cpu().numpy()
-            if self.options.integration == "normal_grid":
+            if self.adaptive is not None:
+                for name, values in info.items():
+                    predictions[name] = values.double().cpu().numpy()
+            if self.gaussian_grid:
                 # Bound the omitted tails by their Gaussian probability
                 # times a bound on the response density (or event probability).
                 # This cannot detect unresolved peaks *inside* the grid.
@@ -631,6 +668,18 @@ class Regression:
             moment_risk_rows=risk,
             grid_tail_risk_rows=tail,
         )
+        if "adaptive_limit" in predictions:
+            limited = int(predictions.adaptive_limit.sum())
+            checks.update(
+                max_adaptive_log_error=float(predictions.adaptive_log_error.max()),
+                max_adaptive_nodes=int(predictions.adaptive_nodes.max()),
+                adaptive_limit_rows=limited,
+            )
+            if warnings is not None and limited:
+                warnings.append(
+                    f"Adaptive refinement limit reached on {limited} row(s). Increase samples "
+                    "and verify row log scores before interpreting the fit"
+                )
         if warnings is None:
             return checks
         if not self.affine and self.options.integration == "tangent":

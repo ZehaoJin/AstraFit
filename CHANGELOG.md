@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.1
+
+- Set a scatter prior from a quantile in response units with
+  `calibrate_scatter` and inspect it with `scatter_prior_mass`. Add
+  exponential and half-normal families and screen for exact interpolation.
+- Resolve narrow likelihood peaks with `integration="adaptive"` for one
+  unrestricted population coordinate with symmetric errors. Keep response
+  information out of predictions. Flag unresolved rows and tail risk.
+- Refit more general numerical models on doubled Sobol grids with
+  `refine_integration`. Check joint and conditional scores at fixed
+  parameters with both a smaller grid and an independent scramble.
+- Explore separated posterior solutions with `sampler="multimodal"`,
+  optional `mode_starts` and per-chain occupancy and transition checks.
+  Local errors and Laplace evidence remain local to the fitted solution.
+- Add these choices to Fit Builder. Keep the existing fit and sampling defaults.
+
 ## 1.4.0
 
 - Use `population="joint"` to learn how noisy predictors depend on exact

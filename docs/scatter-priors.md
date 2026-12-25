@@ -1,12 +1,71 @@
 # Choosing an intrinsic scatter prior
 
-**Recommendation.** When physically negligible scatter is plausible and
-the instrument errors are known, use a **half-Cauchy prior on the physical
-scatter** with a scale chosen from the scientific setting.
-For data like the synthetic example, a broader lognormal is a useful
-sensitivity check. Retain the existing lognormal as the compatibility
-default across all designs. The alternatives increased estimation error in
-some small samples and noisy-predictor designs.
+**Recommendation.** If physically negligible scatter is plausible, choose
+a scale from external information and compare several priors. An exponential
+prior shrinks toward zero and allows a longer right tail than a half-normal.
+A half-Cauchy allows much larger outliers. All three have positive density
+at zero. The default for `af.fit` remains a lognormal with median 0.4 in
+response units and natural-log SD 1. No single prior worked best across
+the designs below.
+
+## Calibrate a prior from a physical threshold
+
+Suppose an independent calibration suggests a 95% prior probability that
+the intrinsic scatter is below 0.20 response units. The following example
+also checks the prior probability of negligible scatter, here defined
+as 0.02 or less. Choose these two values for the scientific application
+before inspecting the fitted residuals or held-out outcomes.
+
+```python
+import astrafit as af
+from benchmarks.simulate import linear
+
+data = linear(7, n=40, scatter=0.02).data
+priors = {
+    family: af.calibrate_scatter(0.20, probability=0.95, family=family)
+    for family in ("exponential", "half_normal", "half_cauchy", "lognormal")
+}
+for name, options in priors.items():
+    print(name, options["scatter_median"], af.scatter_prior_mass(0.02, **options))
+
+fit = af.fit("a+b*x", data, **priors["exponential"])
+print(fit.diagnostics["scatter_prior_mass_below_noise"])
+print(fit.sensitivity(priors))
+```
+
+| Family | Prior median | Probability of scatter ≤ 0.02 |
+|---|---:|---:|
+| Exponential | 0.04628 | 25.89% |
+| Half-normal | 0.06883 | 15.54% |
+| Half-Cauchy | 0.01574 | 57.55% |
+| Lognormal, log SD 1 | 0.03861 | 25.54% |
+
+Even with the same upper quantile, these priors differ substantially near
+zero. The choices above illustrate the calculation. They are separate
+from the fixed-scale simulation studies below. Matching a prior quantile
+does not guarantee that 95% posterior intervals will cover the true
+scatter in 95% of repeated experiments. Validate coverage on independent
+simulations at both weak and well-resolved scatter before adopting a
+rule for a survey.
+
+`af.calibrate_scatter(upper, probability=p, family=..., log_sd=1.0)`
+returns the three fit keywords `scatter_prior`, `scatter_median` and
+`scatter_log_sd` that give $P(s\le U)=p$. The helper defaults to an
+exponential prior with $p=0.95$. Supply a positive threshold $U$ and a
+probability strictly between zero and one. Only the lognormal allows
+changing `log_sd`. Use the returned keywords for free-scatter MAP fits
+and posterior sampling. ML drops prior terms. Keep the same prior across
+competing equations and cross-validation folds.
+
+For an exponential prior the rate is $-\log(1-p)/U$. For a half-normal
+the underlying normal SD is $U/\Phi^{-1}((1+p)/2)$. For a half-Cauchy
+the scale is $U/\tan(\pi p/2)$. For a lognormal with log SD $d$ the
+median is $U\exp[-d\Phi^{-1}(p)]$. Here $\Phi$ denotes the standard
+normal CDF. The option `scatter_median` always gives the physical median.
+For the exponential and half-normal it differs from the scale parameter.
+The log-scatter objective includes the density normalization and the
+Jacobian $s$ for $z=\log s$. Shrinkage toward zero is compatible with
+a strictly positive joint mode in log scatter.
 
 ## When the data only give an upper limit
 
@@ -157,10 +216,11 @@ prior = af.Prior(lambda s: math.log(2 / (math.pi * scale)) - torch.log1p((s / sc
 fit = af.fit("a+b*x", data, scatter_prior=prior, scatter_median=scale)
 ```
 
-Both priors assign probability zero to exactly zero scatter. When the model can
+All four named priors assign probability zero to exactly zero scatter. When the model can
 interpolate exact detections with zero measurement widths, a density
 positive at zero can lead to an unbounded log-scale posterior objective or
-an improper posterior. Check the error model. The named option rejects
+an improper posterior. Check the error model. The exponential,
+half-normal and half-Cauchy options reject
 fits when it finds interpolation of fully exact detections or when the
 optimizer reaches its lower cutoff with exact detections. It warns on
 other zero-width detections. The [screen](method.md) cannot certify

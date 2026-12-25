@@ -22,7 +22,7 @@ const errorLabels={none:"None",symmetric:"Symmetric",asymmetric:"Asymmetric",mix
 // Both guide views use this builder's script generator and copy action.
 const guideErrors={exact:"none",symmetric:"symmetric",split:"asymmetric"};
 const builderOnlyDefaults={
-  deviceIndex:"",
+  deviceIndex:"",priorScale:"median",priorProbability:"0.95",modeStarts:"",refineCap:"",
   mixtureWeights:"",mixtureMeans:"",mixtureCovs:"",
   resamples:"500",chains:"4",draws:"1000",warmup:"500",sampler:"blocked"
 };
@@ -157,7 +157,9 @@ function renderRows(force=false) {
 }
 function syncOptions(){
   const map=val("estimator")==="map",fixed=!!val("fixedScatter");
-  const prior=map&&!fixed,half=val("scatterPrior")==="half_cauchy";
+  const prior=map&&!fixed,lognormal=val("scatterPrior")==="lognormal";
+  const quantile=val("priorScale")==="quantile";
+  el("refineLabel").hidden=!["quadrature","tangent"].includes(val("integration"));
   el("mixtureFields").hidden=!["mixture","mixture_all"].includes(val("population"));
   el("cvCountLabel").hidden=val("cv")!=="custom";
   el("cvColumnLabel").hidden=val("cv")!=="column";
@@ -165,20 +167,22 @@ function syncOptions(){
   el("seedLabel").classList.toggle("full",val("samples")==="custom");
   el("deviceLabel").classList.toggle("full",val("device")!=="cuda");
   el("deviceIndexLabel").hidden=el("cudaHelp").hidden=val("device")!=="cuda";
-  for(const id of ["priorLabel","medianLabel","priorChecks"])el(id).hidden=!prior;
-  el("logSDLabel").hidden=!prior||half;
-  el("scaleTitle").textContent=half?"Scale (prior median)":"Prior median";
+  for(const id of ["priorLabel","priorScaleLabel","medianLabel","priorChecks"])el(id).hidden=!prior;
+  el("logSDLabel").hidden=!prior||!lognormal;
+  el("probLabel").hidden=!prior||!quantile;
+  el("scaleTitle").textContent=quantile?"Threshold (response units)":"Prior median";
   el("scatterHelp").textContent=fixed
     ?"Fixed scatter has no prior. Zero requires positive response errors on every row. Clear the field to estimate scatter."
     :!map?"Maximum likelihood estimates scatter without a prior. Choose MAP to set a prior."
-    :half?"Set the scale in response units. Half-Cauchy puts more density near zero than the default prior. Exact detections that the model can interpolate may prevent fitting."
-    :"Set the median in response units. The SD applies to the natural logarithm of scatter. Check sensitivity when measurement noise dominates.";
+    :(quantile?"Use external knowledge. For example, 0.95 puts 95% of prior mass below the threshold. ":"Set the median in response units. ")+
+      (lognormal?"The SD applies to the natural logarithm of scatter.":"This family has positive density near zero. Interpolating exact detections may prevent fitting.");
   el("posteriorChoice").disabled=!map;
   if(!map && val("uncertainty")==="posterior")el("uncertainty").value="off";
   const mode=val("uncertainty");
   el("levelLabel").hidden=el("predictionLabel").hidden=mode==="off";
   el("resamplesLabel").hidden=mode!=="bootstrap";
   for(const id of ["chainsLabel","drawsLabel","warmupLabel","samplerLabel"])el(id).hidden=mode!=="posterior";
+  el("modesLabel").hidden=mode!=="posterior"||val("sampler")!=="multimodal";
   el("intervalHelp").textContent=mode==="posterior"
     ?(val("sampler")==="blocked"&&!fixed?"Each step updates free scatter separately at the cost of another posterior evaluation. ":"")+
       "Check R-hat and effective sample sizes, including the scatter tails. The script withholds intervals when convergence checks fail."
@@ -270,7 +274,24 @@ function coefficientOptions(params,extra){
     if(entries.length)extra(key,"{"+entries.join(", ")+"}");
   return params.length-values.fixed.length;
 }
-function addIntervals(lines,seed,response,free,measurements){
+function candidateStarts(params){
+  let starts;
+  try{starts=JSON.parse(val("modeStarts"));}
+  catch{throw Error("Provide candidate starts as a JSON list.");}
+  if(!Array.isArray(starts)||!starts.length)throw Error("Provide one or more candidate starts, or leave the field blank.");
+  for(const start of starts){
+    if(!start||typeof start!=="object"||Array.isArray(start)||!Object.keys(start).length)
+      throw Error("Each start needs a map of free coefficients to numbers.");
+    for(const [key,value] of Object.entries(start)){
+      if(!params.includes(key)||rows.get(key).fixed.trim()||!Number.isFinite(value))
+        throw Error("Use a finite number for each free coefficient in a candidate start.");
+      const [lo,hi]=activeLimits(rows.get(key));
+      if((lo&&value<Number(lo))||(hi&&value>Number(hi)))throw Error("Candidate starts must respect coefficient bounds.");
+    }
+  }
+  return JSON.stringify(starts);
+}
+function addIntervals(lines,seed,response,free,measurements,params){
   const method=val("uncertainty");
   if(method==="off")return;
   const level=numberField("level","interval level");
@@ -283,10 +304,13 @@ function addIntervals(lines,seed,response,free,measurements){
     const chains=count("chains","Chains",2),draws=count("draws","Draws",8);
     const warmup=count("warmup","Warmup",0);
     const sampler=val("sampler");
-    if(!["blocked","mixed","random_walk"].includes(sampler))throw Error("Choose a posterior sampler.");
+    if(!["blocked","multimodal","mixed","random_walk"].includes(sampler))throw Error("Choose a posterior sampler.");
     lines.push("draws = result.sample_posterior(",
       "    draws="+draws+", warmup="+warmup+", chains="+chains+", seed="+seed+",",
-      "    sampler="+quote(sampler)+",",")");
+      "    sampler="+quote(sampler)+",");
+    if(sampler==="multimodal"&&val("modeStarts"))
+      lines.push("    mode_starts="+candidateStarts(params)+",");
+    lines.push(")");
   }else{
     const refits=count("resamples","Bootstrap refits",2);
     lines.push("draws = result.bootstrap(n_resamples="+refits+", seed="+seed+")");
@@ -417,8 +441,9 @@ function buildScript(){
   const joint=["joint","mixture_all"].includes(val("population"));
   if(joint&&!noisy.length)throw Error("A joint population needs at least one uncertain predictor.");
   const normalGrid=(!joint||predictors.length===1)&&noisy.length===1&&rows.get(noisy[0]).err==="symmetric"&&!constraints.length&&!gaps&&!domain;
-  if(val("integration")==="normal_grid"&&!normalGrid)
-    throw Error("Normal grid requires one population coordinate with symmetric measurement errors and no predictor cuts. Choose quadrature for this setup.");
+  const singleGrid=["adaptive","normal_grid"].includes(val("integration"));
+  if(singleGrid&&!normalGrid)
+    throw Error("Normal grid or adaptive integration requires one population coordinate with symmetric measurement errors and no predictor cuts. Choose quadrature for this setup.");
   const mixture=["mixture","mixture_all"].includes(val("population"));
   const population=mixture?mixtureCode(joint?[...predictors].sort():noisy):null;
   const cols=[];
@@ -475,7 +500,13 @@ function buildScript(){
   const freeCoefficients=coefficientOptions(params,extra);
   const prior=scatter===null&&val("estimator")==="map";
   if(scatter!==null)extra("fixed_scatter",String(scatter));
-  if(prior){
+  if(prior&&val("priorScale")==="quantile"){
+    const upper=positive("scatterMedian","Scatter threshold");
+    const p=numberField("priorProbability","Prior probability");
+    if(!(p>0&&p<1))throw Error("Prior probability must be strictly between zero and one.");
+    const shape=val("scatterPrior")==="lognormal"?", log_sd="+positive("scatterLogSD","SD of log scatter"):"";
+    lines.push("    **af.calibrate_scatter("+upper+", probability="+p+", family="+quote(val("scatterPrior"))+shape+"),");
+  }else if(prior){
     option("scatter_prior",val("scatterPrior"),defaults.scatterPrior);
     option("scatter_median",positive("scatterMedian","Scatter median or scale"),defaults.scatterMedian);
     if(val("scatterPrior")==="lognormal")
@@ -492,7 +523,7 @@ function buildScript(){
   option("integration",val("integration"),gaps||domain?"quadrature":defaults.integration);
   const samples=withFeedback("sampleError",()=>{
     const n=count(val("samples")==="custom"?"sampleCount":"samples","Sample count",2);
-    if(val("integration")==="normal_grid"&&n<64)throw Error("Use at least 64 points for the normal grid.");
+    if(singleGrid&&n<64)throw Error("Use at least 64 points for adaptive integration or the normal grid.");
     if(2**Math.round(Math.log2(n))!==n)throw Error("Sample count must be a power of two, such as 4096.");
     return n;
   });
@@ -514,6 +545,12 @@ function buildScript(){
   if(!el("statistics").checked)extra("statistics","False");
   if(cv)extra("cv",cv);
   lines.push(")","");
+  if(!singleGrid&&val("refineCap")){
+    if(cv||!noisy.length)throw Error("Refine only a numerical fit with uncertain predictors and cross-validation off.");
+    const cap=count("refineCap","Refinement limit",2*samples);
+    if(!Number.isInteger(Math.log2(cap)))throw Error("Use a power of two for the refinement limit.");
+    lines.push("result = result.refine_integration(max_samples="+cap+")","");
+  }
   if(el("summary").checked)lines.push("print(result.summary())");
   if(el("latex").checked)lines.push("print(result.latex(error=True))");
   if(el("stats").checked)lines.push("print(result.stats)");
@@ -531,10 +568,12 @@ function buildScript(){
       "print(result.sensitivity({",
       '    "Lognormal": {"scatter_prior": "lognormal", "scatter_log_sd": 1.0},',
       '    "Wider lognormal": {"scatter_prior": "lognormal", "scatter_log_sd": 2.0},',
+      '    "Exponential": {"scatter_prior": "exponential", "scatter_log_sd": 1.0},',
+      '    "Half-normal": {"scatter_prior": "half_normal", "scatter_log_sd": 1.0},',
       '    "Half-Cauchy": {"scatter_prior": "half_cauchy", "scatter_log_sd": 1.0},',
       "}).to_string())");
   }
-  addIntervals(lines,seed,response,freeCoefficients||scatter===null||(!mixture&&noisy.length),measurements);
+  addIntervals(lines,seed,response,freeCoefficients||scatter===null||(!mixture&&noisy.length),measurements,params);
   if(el("residualPlot").checked)lines.push("","result.plot_residuals()","plt.show()");
   // A soft line break between fields keeps the copied CSV header on one line.
   const fields=[...all].flatMap((name,i)=>{
@@ -562,7 +601,8 @@ function highlight(code){
 // Never put a custom expression, file path or column name in the fragment.
 function guideReturnLink(){
   if(["column","custom"].includes(val("cv"))||val("samples")==="custom")return "";
-  if(el("integration").disabled||val("integration")==="normal_grid"||
+  if(el("integration").disabled||["normal_grid","adaptive"].includes(val("integration"))||
+     ["half_normal","exponential"].includes(val("scatterPrior"))||
      !["full","diagonal"].includes(val("population")))return ""; // Advanced choices stay in the Builder.
   if(selectedNames().some(n=>rows.get(n).err!=="none"&&rows.get(n).widthSource!=="default"))return "";
   const rho=measurementPairs.guideRho();

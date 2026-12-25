@@ -9,6 +9,7 @@ from scipy.optimize import minimize, least_squares
 from scipy.special import betaln, log_ndtr
 import torch
 
+from .calibration import EXP_MEDIAN, HALF_NORMAL_MEDIAN, SCATTER_FAMILIES
 from .data import resolve_device, tensor
 from .engine import InvalidTangent
 from .support import LowSupport
@@ -81,12 +82,9 @@ class Options:
             if self.scatter_prior is not None:
                 raise ValueError("Cannot put a prior on fixed scatter")
         if self.scatter_prior is not None and not isinstance(self.scatter_prior, Prior):
-            if not isinstance(self.scatter_prior, str) or self.scatter_prior not in (
-                "lognormal",
-                "half_cauchy",
-            ):
-                raise ValueError("scatter_prior must be 'lognormal', 'half_cauchy' or a Prior")
-            if self.scatter_prior == "half_cauchy" and self.scatter_log_sd != 1.0:
+            if not isinstance(self.scatter_prior, str) or self.scatter_prior not in SCATTER_FAMILIES:
+                raise ValueError(f"scatter_prior must be one of {SCATTER_FAMILIES} or a Prior")
+            if self.scatter_prior != "lognormal" and self.scatter_log_sd != 1.0:
                 raise ValueError("scatter_log_sd only applies to the lognormal scatter prior")
         if any(not math.isfinite(v) for v in self.fixed.values()):
             raise ValueError("Fixed coefficients must be finite")
@@ -282,6 +280,14 @@ class Problem:
                 # In u=log(s) the Jacobian gives 1 / [pi cosh(u - log A)].
                 t = log_s - math.log(o.scatter_median)
                 cost = cost + math.log(math.pi / 2) + torch.logaddexp(t, -t)
+            elif o.scatter_prior == "exponential":
+                # t = log(s / scale). In log scatter the normalized density
+                # is exp(t - exp(t)), including the change of variables.
+                t = log_s - math.log(o.scatter_median) + math.log(EXP_MEDIAN)
+                cost = cost + t.exp() - t
+            elif o.scatter_prior == "half_normal":
+                t = log_s - math.log(o.scatter_median) + math.log(HALF_NORMAL_MEDIAN)
+                cost = cost + 0.5 * math.log(math.pi / 2) + 0.5 * (2 * t).exp() - t
             elif o.scatter_prior is None or o.scatter_prior == "lognormal":
                 cost = cost - normal_logpdf(
                     log_s - math.log(o.scatter_median), self.scatter_variance

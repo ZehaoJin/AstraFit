@@ -80,7 +80,7 @@ def nodes(d, count, seed, *, device=None):
     return torch.special.ndtri(u[:, :d]), u[:, d:]
 
 
-def normal_grid(count, *, device=None):
+def normal_grid(count, *, device=None, method="normal_grid"):
     """Midpoint rule for a standard normal, uniform in z instead of its CDF.
 
     A narrow response far from the predictor mean can be well beyond all
@@ -89,7 +89,7 @@ def normal_grid(count, *, device=None):
     marginal itself is computed analytically.
     """
     if not isinstance(count, int) or count < 64 or count & (count - 1):
-        raise ValueError("normal_grid samples must be a power of 2 >= 64")
+        raise ValueError(f"{method} samples must be a power of 2 >= 64")
     z = torch.arange(count, device=device, dtype=DTYPE)
     z = ((z + 0.5) * (2 / count) - 1) * NORMAL_LIMIT
     return z[:, None], torch.log_softmax(-0.5 * z.square(), dim=0)

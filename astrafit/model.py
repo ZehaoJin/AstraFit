@@ -7,9 +7,10 @@ import pandas as pd
 import torch
 from scipy.optimize import minimize_scalar
 
+from .calibration import scatter_prior_mass
 from .data import Observations, as_bounds
 from .engine import Regression
-from .support import exclusions
+from .support import LowSupport, exclusions
 from .inference import (
     Options, Prior, Problem, SCATTER, ScatterInterpolationError, coefficient_jacobian,
 )
@@ -231,14 +232,12 @@ def _scatter_checks(problem, scatter, predictions, warnings):
     variance = predictions.measured_sd.to_numpy()**2 - intrinsic
     noise = float(np.median(np.sqrt(np.maximum(0., variance))))
     mass = None
-    if problem.fit_scatter and options.estimator == "map":
-        if options.scatter_prior == "half_cauchy":
-            mass = 2 * math.atan(noise / options.scatter_median) / math.pi
-        elif options.scatter_prior in (None, "lognormal"):
-            mass = 0.
-            if noise > 0.:
-                z = (math.log(noise) - math.log(options.scatter_median)) / options.scatter_log_sd
-                mass = 0.5 * math.erfc(-z / math.sqrt(2.))
+    if (problem.fit_scatter and options.estimator == "map" and math.isfinite(noise)
+            and not isinstance(options.scatter_prior, Prior)):
+        mass = scatter_prior_mass(
+            noise, scatter_prior=options.scatter_prior,
+            scatter_median=options.scatter_median, scatter_log_sd=options.scatter_log_sd,
+        )
     # Compare the core intrinsic variance with twice the approximate SE
     # of a Gaussian variance estimate at the typical predictive scale.
     # This is a screening heuristic, especially with heterogeneous errors,
@@ -255,6 +254,40 @@ def _scatter_checks(problem, scatter, predictions, warnings):
         )
     return dict(noise_scale=noise, scatter_prior_mass_below_noise=mass,
                 scatter_variance_resolution=resolution, weak_scatter=weak)
+
+
+def _grid_comparison(fit):
+    """Check joint and conditional scores at a common point and several grids."""
+    m = fit._engine
+    options = m.options
+    n, seed = options.samples, options.seed
+    minimum = []
+    row = total = 0.
+    for size, scramble in ((n, seed), (n // 2, seed), (n, seed + 1)):
+        if (size, scramble) == (n, seed):
+            info = fit.diagnostics
+        else:
+            alt = replace(options, samples=size, seed=scramble)
+            check = Regression(m.formula, m.data, alt, training=fit._engine)
+            joint, cond, report = check.evaluate(*fit._args, report=True)
+            scores = torch.stack((joint, cond), dim=1).detach().cpu().numpy()
+            delta = scores - fit.log_likelihoods.to_numpy()
+            if not np.isfinite(delta).all():
+                row = total = math.inf
+            else:
+                row = max(row, float(np.abs(delta).max()))
+                total = max(total, float(np.abs(delta.sum(axis=0)).max()))
+            info = dict(
+                min_effective_samples=report["min_effective_samples"],
+                **check.integration_diagnostics(report["predictions"], None),
+                **check.support_diagnostics(*fit._args[2:]),
+            )
+        for key in ("min_effective_samples", "min_response_effective_samples",
+                    "min_population_effective_samples"):
+            value = info.get(key)
+            if value is not None:
+                minimum.append(value if math.isfinite(value) else 0.)
+    return row, total, min(minimum, default=None)
 
 
 class Model:
@@ -389,12 +422,14 @@ class Model:
         if model.censored is not None:
             exact &= model.censored == 0
         check_zero = joint.fit_scatter and bool(exact.any())
-        half_cauchy = map_mode and options.scatter_prior == "half_cauchy"
+        positive_at_zero = map_mode and options.scatter_prior in (
+            "half_cauchy", "half_normal", "exponential",
+        )
         interpolation = (
-            check_zero and (half_cauchy or not map_mode or options.statistics)
+            check_zero and (positive_at_zero or not map_mode or options.statistics)
             and joint.interpolates_exact_rows(start, exact)
         )
-        if interpolation and (half_cauchy or not map_mode):
+        if interpolation and (positive_at_zero or not map_mode):
             raise ScatterInterpolationError(
                 "Possible interpolation of exact detections. The likelihood can diverge at "
                 "zero scatter. Check measurement errors or use MAP with lognormal scatter"
@@ -403,12 +438,12 @@ class Model:
         fit = _solve(joint, start, map_mode, starts=starts)
         stats = {}
         warnings = []
-        if check_zero and (half_cauchy or not map_mode) and joint.at_scatter_floor(fit):
+        if check_zero and (positive_at_zero or not map_mode) and joint.at_scatter_floor(fit):
             raise ValueError(
                 "Scatter reached its numerical floor with exact detections. "
                 "Check for interpolation or use MAP with lognormal scatter"
             )
-        if check_zero and (half_cauchy or (map_mode and isinstance(options.scatter_prior, Prior))):
+        if check_zero and (positive_at_zero or (map_mode and isinstance(options.scatter_prior, Prior))):
             warnings.append(
                 "Check posterior propriety near zero if the model can interpolate exact detections"
             )
@@ -602,6 +637,11 @@ class FitResult:
                     )
                 )
             ),
+            scatter_prior_median=(
+                model.options.scatter_median
+                if problem.fit_scatter and self.estimator == "map"
+                and not isinstance(model.options.scatter_prior, Prior) else None
+            ),
             message=fit.message,
             iterations=fit.iterations,
             gradient=fit.gradient,
@@ -682,18 +722,23 @@ class FitResult:
 
         return bootstrap(self, n_resamples, seed=seed)
 
-    def sample_posterior(self, draws=1000, *, warmup=500, chains=4, seed=42, sampler="blocked"):
-        """Sample from a MAP fit. The default adds a separate update for free scatter."""
+    def sample_posterior(
+        self, draws=1000, *, warmup=500, chains=4, seed=42, sampler="blocked", mode_starts=None
+    ):
+        """Sample from a MAP fit. Use multimodal with optional coefficient starts to explore modes."""
         from .sampling import sample_posterior
 
-        return sample_posterior(self, draws, warmup=warmup, chains=chains, seed=seed, sampler=sampler)
+        return sample_posterior(
+            self, draws, warmup=warmup, chains=chains, seed=seed, sampler=sampler,
+            mode_starts=mode_starts,
+        )
 
     def check_integration(self, *, samples=None, seeds=(42, 73), integration="quadrature"):
         """Compare conditional scores for direct integration at the fitted parameters."""
         m = self._engine
-        if integration not in ("quadrature", "normal_grid"):
-            raise ValueError("Use integration='quadrature' or 'normal_grid' for integration checks")
-        if integration == "normal_grid":
+        if integration not in ("quadrature", "normal_grid", "adaptive"):
+            raise ValueError("Use 'quadrature', 'normal_grid' or 'adaptive' for integration checks")
+        if integration in ("normal_grid", "adaptive"):
             seeds = (m.options.seed,)
         if samples is None:
             samples = 2 * m.options.samples
@@ -724,6 +769,58 @@ class FitResult:
                 )
             )
         return pd.DataFrame(rows)
+
+    def refine_integration(self, *, max_samples=8192, tolerance=0.05, total_tolerance=0.5):
+        """Refit using doubled Sobol grids until row and total log scores stabilize.
+
+        Compare each solution at fixed parameters to a half-size grid and
+        an independently scrambled full grid. The returned fit uses a frozen
+        resolution. See diagnostics["integration_refinement"] for the checks.
+        Raises RuntimeError if the budget is exhausted without agreement.
+        """
+        m = self._engine
+        if self.cv is not None:
+            raise ValueError("Refine on training data only, without cv")
+        if m.options.integration not in ("quadrature", "tangent"):
+            raise ValueError("Use refine_integration with quadrature or tangent fits")
+        if not m.d or (m.affine and m.grid is None):
+            raise ValueError("No numerical predictor integration to refine")
+        n = m.options.samples
+        if (type(n) is not int or n < 2 or n & (n - 1)
+                or type(max_samples) is not int or max_samples & (max_samples - 1)
+                or max_samples < 2 * n):
+            raise ValueError("Use powers of two with max_samples >= 2 * samples >= 4")
+        for limit in (tolerance, total_tolerance):
+            if (isinstance(limit, bool) or not isinstance(limit, (int, float))
+                    or not math.isfinite(limit) or limit <= 0):
+                raise ValueError("Each tolerance must be finite and positive")
+
+        history = []
+        seed = m.options.seed
+        while n < max_samples:
+            n *= 2
+            options = replace(m.options, integration="quadrature", samples=n)
+            try:
+                fit = self.model._fit(m.formula, m.data, options)
+                row, total, minimum = _grid_comparison(fit)
+            except LowSupport as exc:
+                # One scramble may miss a narrow allowed region. Retry at
+                # a finer resolution without suppressing other model errors.
+                history.append(dict(samples=n, passed=False, reason=str(exc)))
+                continue
+            passed = (fit.converged and row <= tolerance and total <= total_tolerance
+                      and (minimum is None or minimum >= 4 - 1.e-10))
+            history.append(dict(samples=n, max_row_delta=row, max_total_delta=total,
+                                min_ess=minimum, converged=fit.converged,
+                                passed=passed))
+            if passed:
+                fit.diagnostics["integration_refinement"] = dict(
+                    tolerance=tolerance, total_tolerance=total_tolerance,
+                    seeds=(seed, seed + 1), attempts=history,
+                )
+                return fit
+        raise RuntimeError(f"Integration unresolved at max_samples={max_samples}. "
+                           f"Last comparison {history[-1]}")
 
     def plot_residuals(self, *, ax=None):
         """Plot standardized in-sample residuals against fitted measured means."""
@@ -773,6 +870,9 @@ class FitResult:
         return report if return_latent else report["predictions"]
 
     def cross_validate(self, folds=5, *, random_state=42, statistics=False):
+        if "integration_refinement" in self.diagnostics:
+            raise ValueError("Use a prespecified resolution for cross-validation. "
+                             "The refined grid was selected on all training responses")
         m = self._engine
         self.cv = self.model._cv(
             m.formula, m.data, replace(m.options, statistics=statistics), folds, random_state

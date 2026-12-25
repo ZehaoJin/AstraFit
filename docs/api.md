@@ -114,10 +114,10 @@ options are supplied to `fit` directly.
 | `scatter_log_sd` | 1 | Positive prior SD of natural-log scatter |
 | `prefit` | True | Initialize coefficients by bounded least squares on feasible inputs |
 | `max_iter`, `starts` | 600, 1 | Iteration limit and number of starts |
-| `fixed_scatter`, `scatter_prior` | None | Known scatter or a prior (`"lognormal"`, `"half_cauchy"`, or `af.Prior`) |
+| `fixed_scatter`, `scatter_prior` | None | Known scatter or a prior (`"lognormal"`, `"exponential"`, `"half_normal"`, `"half_cauchy"`, or `af.Prior`) |
 | `robust` | None | Contamination probability and width ratio |
 | `censoring` | None | Event labels or column name |
-| `integration` | `"tangent"` | Local linearization, direct `"quadrature"` or deterministic `"normal_grid"` for one noisy predictor with symmetric errors and unrestricted support. With exclude or domain, quadrature is selected automatically and explicit tangent is rejected |
+| `integration` | `"tangent"` | Local linearization, direct `"quadrature"` or deterministic `"normal_grid"` or `"adaptive"` for one noisy predictor with symmetric errors and unrestricted support. With exclude or domain, quadrature is selected automatically and explicit tangent is rejected |
 | `samples`, `seed` | 512, 42 | Sobol sample count (power of two) and scrambling seed |
 | `statistics` | True | Fit auxiliary models for comparison criteria |
 | `cv` | None | Number of folds or explicit fold labels |
@@ -300,12 +300,20 @@ scale equals `scatter_median`, and `scatter_log_sd` must be left at its default.
 The resolved family is in `result.diagnostics["scatter_prior"]`. Compare the
 [prior study](scatter-priors.md) before choosing a scale.
 
+Set `prior = af.calibrate_scatter(0.2, probability=0.95, family="half_normal")`
+to place 95% of prior mass below 0.2 response units. Use the resulting
+keywords with `af.fit(equation, data, **prior)` or in `result.sensitivity`.
+Inspect the mass below any nonnegative value with
+`af.scatter_prior_mass(0.02, **prior)`. The built-in physical median appears
+in `result.diagnostics["scatter_prior_median"]`. Only lognormal allows a
+nondefault `scatter_log_sd`. Choose the scale independently of the sample.
+
 With free scatter, the likelihood can diverge near zero when an equation
 passes exactly through every detection with zero-width errors on both the
 predictors and response. A numerical check for such interpolation respects
 coefficient bounds and excludes censored rows. It also checks for zero
 propagated predictor error in affine and tangent fits. If it finds a match, ML and
-the named half-Cauchy fit raise `ValueError`. Lognormal MAP can still fit,
+fits with a named exponential, half-normal or half-Cauchy prior raise `ValueError`. Lognormal MAP can still fit,
 and returns `NaN` for AIC and BIC. This conservative check also applies in
 each training fold and bootstrap refit. It cannot certify posterior
 propriety for arbitrary nonlinear equations or user-defined priors.
@@ -355,10 +363,17 @@ physical restriction or report quantiles when moments are questionable.
   to compare with a deterministic Gaussian grid. Use powers of two from 64.
   Inspect mean and worst-row changes. Zero samples indicates an analytic
   calculation. Use `sensitivity` to compare refits with different grids.
+  Use [`integration="adaptive"`](adaptive.md) for a deterministic comparison
+  that subdivides the response integral and flags unresolved rows.
+- `checked = result.refine_integration(max_samples=8192, tolerance=0.05, total_tolerance=0.5)`
+  refits tangent or quadrature training fits on [doubled Sobol grids](method.md#refitting-on-doubled-grids).
+  Inspect `checked.diagnostics["integration_refinement"]`.
 - `result.bootstrap(500, seed=42)` and `result.sample_posterior(1000, warmup=500, chains=4, seed=42)`
   return `af.Draws`. Review `diagnostics` before interpreting `intervals()`
   or `predictive_interval(new, errors=...)`. Posterior sampling accepts
-  `sampler="blocked"` (default), `"mixed"` or `"random_walk"`.
+  `sampler="blocked"` (default), `"mixed"`, `"random_walk"` or `"multimodal"`.
+  For the latter, optional `mode_starts=[{"a": -1}, {"a": 1}]` seeds a search
+  over competing values of a free coefficient. Inspect mode occupancy per chain.
   `draws.scatter_upper_limit(level=0.95)` reports a posterior quantile for
   intrinsic scatter. See the [sampling guide](sampling.md).
 

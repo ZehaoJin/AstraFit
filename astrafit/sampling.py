@@ -1,6 +1,9 @@
 """Pairs bootstrap, joint Metropolis-Hastings and predictive simulation."""
 
+from collections.abc import Mapping
 from dataclasses import replace
+from itertools import combinations
+from numbers import Real
 
 import numpy as np
 import pandas as pd
@@ -142,7 +145,7 @@ class Draws:
 
 def _latent(m, mu, cov, rng):
     """Draw a true predictor vector per row given the measured predictors."""
-    if m.options.integration == "normal_grid":
+    if m.options.integration in ("normal_grid", "adaptive"):
         # The grid integrates a continuous, unrestricted Gaussian.
         _, mean, C = m.gaussian(mu, cov)
         nodes = weights = None
@@ -306,15 +309,17 @@ def _log_density(problem, point):
 
 
 def _proposal(result, problem):
+    return _proposal_root(problem, result.coordinates, result.hessian)
+
+
+def _proposal_root(problem, x, H):
     """Local covariance preconditioner with a diagonal fallback near a boundary."""
-    H = result.hessian
     if H is not None and np.isfinite(H).all():
         try:
             return np.linalg.cholesky(np.linalg.inv((H + H.T) / 2))
         except np.linalg.LinAlgError:
             pass
     # Estimate coordinate scales from the distance for a drop of one log unit.
-    x = result.coordinates
     ref = _log_density(problem, x)
     widths = []
     for i in range(len(x)):
@@ -333,6 +338,134 @@ def _proposal(result, problem):
 def _student_log_kernel(white):
     """Unnormalized multivariate Student density, seven degrees of freedom."""
     return -0.5 * (7 + len(white)) * np.log1p((white @ white) / 7)
+
+
+class _ModeProposal:
+    """Frozen equal mixture of multivariate Student-t proposals in optimizer coordinates."""
+
+    def __init__(self, centers, roots):
+        self.centers = np.asarray(centers)
+        self.roots = np.asarray(roots)
+        self.inverse = np.linalg.inv(self.roots)
+        self.log_volume = np.log(self.roots.diagonal(axis1=1, axis2=2)).sum(1)
+
+    def components(self, x):
+        # Only the common Student normalizer and uniform mixing constant cancel.
+        white = np.einsum("mij,...mj->...mi", self.inverse, x[..., None, :] - self.centers)
+        distance = np.sum(white ** 2, axis=-1)
+        return -0.5 * (7 + x.shape[-1]) * np.log1p(distance / 7) - self.log_volume
+
+    def propose(self, point, rng):
+        j = rng.integers(len(self.centers))
+        noise = rng.normal(size=len(point)) / np.sqrt(rng.chisquare(7) / 7)
+        trial = self.centers[j] + self.roots[j] @ noise
+        # The reverse move can originate from *any* component. A ratio using
+        # only j or only the two nearest modes would bias their relative masses.
+        old, new = np.logaddexp.reduce(self.components(np.stack((point, trial))), axis=1)
+        return trial, old - new
+
+
+def _mode_seeds(result, problem, mode_starts, warnings):
+    """Explore additional basins without changing the fitted model or its evidence."""
+    base = result.coordinates
+    if mode_starts is not None:
+        if not isinstance(mode_starts, (list, tuple)) or not mode_starts:
+            raise ValueError("mode_starts must be a nonempty list of coefficient mappings")
+        for number, initial in enumerate(mode_starts):
+            if not isinstance(initial, Mapping) or not initial or set(initial) - set(problem.free):
+                raise ValueError(f"mode_starts must specify free coefficients from {problem.free}")
+            point = base.copy()
+            for name, value in initial.items():
+                i = problem.free.index(name)
+                if (not isinstance(value, Real) or isinstance(value, bool)
+                        or not np.isfinite(value) or not problem.low[i] <= value <= problem.high[i]):
+                    raise ValueError(f"Invalid mode_starts value for {name}. Check bounds")
+                point[i] = value
+            yield f"mode_starts[{number}]", point
+
+    # Reconstruct the coefficient and scatter coordinates recorded by starts=.
+    # The population begins at the original MAP and is reoptimized jointly.
+    for solution in result.diagnostics["start_solutions"]:
+        point = base.copy()
+        for i, name in enumerate(problem.free):
+            point[i] = solution["coefficients"][name]
+        if problem.fit_scatter:
+            point[problem.k - 1] = np.log(solution["intrinsic_scatter"])
+        yield f"fit start {solution['start']}", point
+
+    # Single flips can locate unequal modes even with an asymmetric prior.
+    for i, name in enumerate(problem.free):
+        if base[i] and problem.low[i] <= -base[i] <= problem.high[i]:
+            point = base.copy()
+            point[i] *= -1
+            yield f"reflection of {name}", point
+    aliases = [problem.free.index(name) for name in result.diagnostics["sign_aliases"]]
+    if len(aliases) > 4:
+        warnings.append("More than four sign aliases. Combined reflections were not enumerated")
+    else:
+        for count in range(2, len(aliases) + 1):
+            for indices in combinations(aliases, count):
+                point = base.copy()
+                point[list(indices)] *= -1
+                yield "combined reflection", point
+
+
+def _find_modes(result, problem, root, mode_starts, warnings):
+    centers, roots = [result.coordinates], [root]
+    names = ["fit"]
+    failures = []
+    for source, point in _mode_seeds(result, problem, mode_starts, warnings):
+        try:
+            fit = problem.solve(point, regularize=True)
+            center = fit.z.detach().cpu().numpy()
+            if not fit.success or not np.isfinite(_log_density(problem, center)):
+                failures.append(source)
+                continue
+            # Collapse optimizer noise in local posterior units. This changes
+            # the proposal only, never the target or a sample's importance.
+            if any(np.linalg.norm(np.linalg.solve(L, center - x)) < 0.01
+                   for x, L in zip(centers, roots)):
+                continue
+            factor = _proposal_root(problem, center, fit.hessian)
+        except (ArithmeticError, RuntimeError, ValueError, np.linalg.LinAlgError):
+            failures.append(source)
+            continue
+        centers.append(center)
+        roots.append(factor)
+        names.append(source)
+    if failures:
+        warnings.append("Some mode searches failed. Inspect failed_mode_starts and retry")
+    if len(centers) == 1 and (result.diagnostics["sign_aliases"] or
+                              result.diagnostics["start_disagreement"]):
+        warnings.append("Competing fits remain unresolved. Supply alternative mode_starts")
+    summaries = []
+    for source, center in zip(names, centers):
+        (coeff, scatter, _, _), _ = problem.decode(tensor(center, device=problem.m.device))
+        summaries.append(dict(
+            source=source, coefficients=dict(zip(problem.m.formula.params, map(float, coeff))),
+            intrinsic_scatter=float(scatter), log_density=_log_density(problem, center),
+        ))
+    return _ModeProposal(centers, roots), dict(mode_centers=summaries, failed_mode_starts=failures)
+
+
+def _mode_diagnostics(labels, count, warnings):
+    """Check retained allocations separately from continuous-parameter mixing."""
+    occupancy = [(labels == j).mean(axis=1) for j in range(count)]
+    switches = np.count_nonzero(np.diff(labels, axis=1), axis=1)
+    rhat, ess = [], []
+    if count > 1:
+        if np.any(np.asarray(occupancy) == 0) or np.any(switches < 2):
+            warnings.append("Some chains did not visit every candidate mode or switched too rarely")
+        half = labels.shape[1] // 2
+        split = np.vstack((labels[:, :half], labels[:, -half:]))
+        for j in range(count):
+            r, e = _chain_stats((split == j).astype(float))
+            rhat.append(float(r))
+            ess.append(float(e))
+        if max(rhat) > 1.01 or min(ess) < 400:
+            warnings.append("Mode occupancy has split R-hat above 1.01 or ESS below 400")
+    return dict(mode_occupancy=np.array(occupancy).T.tolist(), mode_switches=switches.tolist(),
+                mode_rhat=rhat, mode_ess=ess)
 
 
 def _refresh_proposal(history):
@@ -400,7 +533,7 @@ def _scatter_step(problem, point, current, white, proposal, rng):
     return point, current, white, False
 
 
-def _chain(problem, center, root, draws, warmup, rng, *, mixed, scatter=None):
+def _chain(problem, center, root, draws, warmup, rng, *, mixed, scatter=None, modes=None):
     d = len(center)
     point, current = center, _log_density(problem, center)
     white = np.zeros(d)
@@ -417,7 +550,7 @@ def _chain(problem, center, root, draws, warmup, rng, *, mixed, scatter=None):
     retained = np.empty((draws, d))
     accepted = local_steps = 0
     global_draws = global_accepts = scatter_accepts = 0
-    refresh = warmup // 2 if mixed and warmup >= max(200, 30 * d) else 0
+    refresh = warmup // 2 if mixed and modes is None and warmup >= max(200, 30 * d) else 0
     history = np.empty((refresh, d))
     location, factor, inverse = np.zeros(d), np.eye(d), np.eye(d)
     for i in range(warmup + draws):
@@ -427,7 +560,10 @@ def _chain(problem, center, root, draws, warmup, rng, *, mixed, scatter=None):
         # independent of the state. Only the local proposal is symmetric.
         independent = mixed and rng.random() < 0.7
         correction = 0.0
-        if independent:
+        if independent and modes is not None:
+            trial, correction = modes.propose(point, rng)
+            proposed = np.linalg.solve(root, trial - center)
+        elif independent:
             noise = rng.normal(size=d) / np.sqrt(rng.chisquare(7) / 7)
             proposed = location + factor @ noise
             trial = center + root @ proposed
@@ -436,7 +572,10 @@ def _chain(problem, center, root, draws, warmup, rng, *, mixed, scatter=None):
         else:
             noise = rng.normal(size=d)
             proposed = white + scale * noise
-            trial = center + root @ proposed if mixed else point + scale * (root @ noise)
+            if mixed and modes is None:
+                trial = center + root @ proposed
+            else:
+                trial = point + scale * (root @ noise)
         logp = _log_density(problem, trial)
         accept = np.log1p(-rng.random()) < logp - current + correction
         if accept:
@@ -498,12 +637,16 @@ def _diagnose(values):
     return max(rhat, folded), bulk, tail
 
 
-def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampler="blocked"):
+def sample_posterior(
+    result, draws=1000, *, warmup=500, chains=4, seed=42, sampler="blocked", mode_starts=None
+):
     """Sample all free parameters with independent preconditioned Metropolis chains."""
     for value, name, minimum in [(chains, "chains", 2), (warmup, "warmup", 0), (draws, "draws", 8)]:
         _count(value, name, minimum)
-    if sampler not in ("blocked", "mixed", "random_walk"):
-        raise ValueError("sampler must be 'blocked', 'mixed' or 'random_walk'")
+    if sampler not in ("blocked", "mixed", "random_walk", "multimodal"):
+        raise ValueError("sampler must be 'blocked', 'mixed', 'random_walk' or 'multimodal'")
+    if mode_starts is not None and sampler != "multimodal":
+        raise ValueError("mode_starts requires sampler='multimodal'")
     if result.estimator != "map" or not result.converged:
         raise ValueError("Posterior sampling requires a converged MAP fit")
     m = result._engine
@@ -513,15 +656,36 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampl
     if not np.isfinite(_log_density(problem, result.coordinates)):
         raise ValueError("Nonfinite initial posterior density")
     root = _proposal(result, problem)
+    warnings, labels, extra = [], [], {}
+    if m.options.integration == "adaptive" and (result.diagnostics.get("adaptive_limit_rows")
+                                                 or result.diagnostics["grid_tail_risk_rows"]):
+        warnings.append("Unresolved adaptive integration at the fitted parameters. "
+                        "Check the likelihood before interpreting draws")
+    modes = None
+    if sampler == "multimodal":
+        modes, extra = _find_modes(result, problem, root, mode_starts, warnings)
+    elif result.diagnostics["sign_aliases"] or result.diagnostics["start_disagreement"]:
+        warnings.append(
+            "Fit diagnostics indicate competing solutions. Chains start near one fit and "
+            "may miss other modes. Compare separate starts before interpreting intervals"
+        )
     scatter = None
-    if sampler == "blocked" and problem.fit_scatter:
+    if sampler in ("blocked", "multimodal") and problem.fit_scatter:
         scatter = _scatter_proposal(problem, result.coordinates, root)
     states, rates, scales, moves = [], [], [], []
-    for stream in np.random.SeedSequence(seed).spawn(chains):
+    for i, stream in enumerate(np.random.SeedSequence(seed).spawn(chains)):
+        center = result.coordinates
+        if modes is not None:
+            # Initial basins alternate across chains. The proposal mixture stays
+            # fixed. Use the common root for the blocked scatter step's axis.
+            center = modes.centers[i % len(modes.centers)]
         chain, rate, scale, counts = _chain(
-            problem, result.coordinates, root, draws, warmup, np.random.default_rng(stream),
-            mixed=sampler != "random_walk", scatter=scatter,
+            problem, center, root, draws, warmup, np.random.default_rng(stream),
+            mixed=sampler != "random_walk", scatter=scatter, modes=modes,
         )
+        if modes is not None:
+            # Measure changes in visited states, not the proposal component.
+            labels.append(modes.components(chain).argmax(axis=1))
         # Transfer the retained draws once per chain, leaving the proposal
         # generator and acceptance test on the host for reproducible seeding.
         states.extend(problem.decode(z)[0] for z in tensor(chain, device=m.device))
@@ -529,12 +693,8 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampl
         scales.append(scale)
         moves.append(counts)
     index = pd.MultiIndex.from_product([range(chains), range(draws)], names=["chain", "draw"])
-    warnings = []
-    if result.diagnostics["sign_aliases"] or result.diagnostics["start_disagreement"]:
-        warnings.append(
-            "Fit diagnostics indicate competing solutions. Chains start near one fit and "
-            "may miss other modes. Compare separate starts before interpreting intervals"
-        )
+    if modes is not None:
+        extra.update(_mode_diagnostics(np.asarray(labels), len(modes.centers), warnings))
     diag = dict(
         warmup=warmup,
         chains=chains,
@@ -548,6 +708,7 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampl
         ess_bulk={},
         ess_tail={},
         warnings=warnings,
+        **extra,
     )
     output = Draws("posterior", m, states, index, diag)
     fixed = set(m.options.fixed)
@@ -559,7 +720,11 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampl
         stats = _diagnose(column.to_numpy().reshape(chains, draws))
         for key, value in zip(("rhat", "ess_bulk", "ess_tail"), stats):
             diag[key][name] = float(value)
-    if any(r < 0.1 or r > 0.8 for r in rates):
+    # Independent jumps matching a Gaussian-like mode may legitimately have
+    # near-unit acceptance. Check for an underscaled local walk separately.
+    high = (any(m["local_accepted"] > 0.8 * m["local_proposed"] for m in moves)
+            if modes is not None else any(r > 0.8 for r in rates))
+    if high or any(r < 0.1 for r in rates):
         warnings.append("Unusual acceptance rate. Inspect chain traces")
     if any(v > 1.01 for v in diag["rhat"].values()):
         warnings.append("Split R-hat above 1.01. Check for unmixed chains")

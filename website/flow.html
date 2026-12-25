@@ -236,6 +236,7 @@ print(forecast)</code></pre>
         </div>
         <div id="posterior">
           <h3>What changed in v1.2.2?</h3>
+          <p>For weak scatter, <a href="scatter-priors.html">choose a prior quantile</a> and compare posterior upper limits. If the likelihood has narrow peaks, <a href="adaptive.html">check the integral</a> before sampling. For separated solutions, use <a href="sampling.html">multimodal sampling</a> and inspect transitions across chains.</p>
           <p>Starting from a converged MAP fit, the default <code>blocked</code> sampler makes two proposals per iteration when scatter is free.</p>
           <ol>
             <li><strong>Joint move.</strong> Propose all coordinates together. The chain chooses an independent Student-t proposal 70% of the time and a local Gaussian walk otherwise.</li>
@@ -282,5 +283,5 @@ print(draws.intervals())</code></pre>
       </section>
     </article>
   </div>
-  <p class="provenance">Recorded locally with AstraFit 1.4.0 on CPU using the <a href="examples/generate_data.py" download>synthetic example</a>. Changing the observation displays saved values from the same run. <a href="examples/getting_started.ipynb" download>Download notebook</a></p>
+  <p class="provenance">Recorded locally with AstraFit 1.4.1 on CPU using the <a href="examples/generate_data.py" download>synthetic example</a>. Changing the observation displays saved values from the same run. <a href="examples/getting_started.ipynb" download>Download notebook</a></p>
 </main>

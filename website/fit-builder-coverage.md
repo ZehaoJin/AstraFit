@@ -1,8 +1,10 @@
-# Fit Builder coverage for AstraFit 1.4.0
+# Fit Builder coverage for AstraFit 1.4.1
 
-Joint Gaussian and fixed-mixture choices can include exact covariates while preserving zero measurement errors. The Builder checks normal-grid eligibility and sample counts, prints fit warnings, and adds the one-sided scatter quantile to converged posterior output for free scatter. The guide preserves the simpler tangent and quadrature choices.
+Joint Gaussian and fixed-mixture choices can include exact covariates while preserving zero measurement errors. The Builder checks adaptive and normal-grid eligibility and sample counts, prints fit warnings, and adds the one-sided scatter quantile to converged posterior output for free scatter. The guide preserves the simpler tangent and quadrature choices.
 
 The [Fit Builder](dist/index.html) generates a Python script for one equation. The CSV header preview in [Fit options](dist/index.html#fit-options) shows which columns the script reads. The tables cover all 34 optional keywords of `af.fit`. The equation and data are required inputs.
+
+In a numerical training fit you can set a point cap for repeated quadrature refits. Set custom tolerances in Python. The multimodal posterior option supports a JSON list of coefficient starts. Inspect the generated diagnostics before using intervals.
 
 ## Which settings require Python?
 
@@ -24,7 +26,7 @@ For example, `reference={"x": (0.5, 0.25)}` sets a population prior. The separat
 | `parameters`, `strict_names` | Declares the coefficients explicitly and sets `strict_names=True`. | Allow parameter inference and choose how to handle undeclared names. |
 | `initial` | Set [starting values](README.md#choose-coefficient-starting-values) by coefficient name or leave them blank for defaults. The optional least-squares prefit can refine either choice. | Pass a vector in free-parameter order. |
 | `constraints`, `domain` | [Enable rules independently](README.md#restrict-the-predictor-domain) to set individual predictor limits or combine comparisons with AND or OR. Comparisons select quadrature. | Supply `af.Bound` objects for weighted linear combinations or write a custom Boolean tensor function. |
-| `priors`, `scatter_prior` | Normal coefficient priors and lognormal or half-Cauchy scatter priors. | Supply custom normalized log densities with `af.Prior`. |
+| `priors`, `scatter_prior` | Normal coefficient priors and lognormal, half-normal, exponential or half-Cauchy scatter priors by median or quantile. | Supply custom normalized log densities with `af.Prior`. |
 | `scatter_median` | Set the prior scale for free scatter under MAP. | Under maximum likelihood, adjust this scale to change scatter initialization and numerical limits. |
 | `cv` | Use a preset or custom shuffled fold count, read [predefined fold labels](README.md#set-cross-validation-folds) from a CSV column or turn validation off. | Pass labels directly in memory. |
 

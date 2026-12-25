@@ -1,5 +1,6 @@
 """AstraFit — A Statistical Toolkit for Regression Analysis."""
 
+from .calibration import calibrate_scatter, scatter_prior_mass
 from .data import Bound, LowerBound, UpperBound, from_arrays
 from .inference import Prior
 from .model import CVResult, FitResult, Model, fit, general_fit
@@ -8,7 +9,7 @@ from .population import GaussianMixture
 from .selection import EquationLibrary, NestedResult, Results, pareto_front, rank
 from .symbolic import Template, complexity, deduplicate, parameterize, simplify
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 __all__ = [
     "Model",
     "fit",
@@ -21,6 +22,8 @@ __all__ = [
     "LowerBound",
     "UpperBound",
     "Prior",
+    "calibrate_scatter",
+    "scatter_prior_mass",
     "from_arrays",
     "EquationLibrary",
     "NestedResult",

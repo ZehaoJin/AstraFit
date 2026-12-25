@@ -123,7 +123,10 @@
             <code id="csvHeader"></code>
           </div>
           <label>Estimator<select id="estimator"><option value="map">MAP</option><option value="ml">Maximum likelihood</option></select></label>
-          <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="normal_grid">Normal grid · 1 noisy predictor</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
+          <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="normal_grid">Normal grid · 1 noisy predictor</option><option value="adaptive">Adaptive · 1 noisy predictor</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
+          <label id="refineLabel">Refit up to this many points (optional)<input id="refineCap" inputmode="numeric" placeholder="e.g. 8192" autocomplete="off">
+            <small>For numerical quadrature, double the grid and check log scores until stable. Use a power of two at least twice the sample count. Leave blank for cross-validation.</small>
+          </label>
           <label>Predictor population<select id="population"><option value="full">Full covariance · noisy inputs</option><option value="joint">Joint Gaussian · include exact inputs</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed mixture · noisy inputs</option><option value="mixture_all">Fixed mixture · all inputs</option></select><small>Use a joint population if exact inputs help predict uncertain ones. Set instrument correlations under <a href="#measurement-errors">measurement errors</a>.</small></label>
           <label>Cross-validation<select id="cv">
             <option value="">Off</option><option value="3">3 folds</option><option value="5">5 folds</option><option value="10">10 folds</option>
@@ -163,7 +166,7 @@
             <label><input type="checkbox" id="prefit" checked>Least-squares prefit</label>
             <label><input type="checkbox" id="statistics" checked>Compute model scores</label>
           </div>
-          <p class="note">For curves with one noisy predictor, symmetric predictor errors and no physical cuts, try the normal grid with at least 64 points. A tangent can miss curvature. Check the largest row error, even when the average looks small. The seed applies to integration, optimizer starts and interval simulations. Shuffled cross-validation uses its own default seed.</p>
+          <p class="note">For curves with one noisy predictor, symmetric predictor errors and no physical cuts, try <a href="adaptive.html">adaptive integration</a> for narrow peaks or compare a normal grid. Both require at least 64 points. A tangent can miss curvature. Check the largest row error, even when the average looks small. The seed applies to integration, optimizer starts and interval simulations. Shuffled cross-validation uses its own default seed.</p>
         </details>
         <details id="observation-options" data-search="robust outliers censoring upper lower limits">
           <summary>Outliers &amp; response limits</summary>
@@ -175,11 +178,13 @@
           <p class="note">For outliers, enter both a probability and a width ratio. The censoring column accepts detected, upper or lower. On limit rows, use symmetric response errors or exact thresholds with positive intrinsic scatter. Each training split needs a detection. <a href="observation.html">Observational data</a></p>
         </details>
       </section>
-      <section id="scatter-options" data-search="scatter_prior half_cauchy half-Cauchy lognormal scatter_median scale scatter_log_sd prior sensitivity fixed_scatter">
+      <section id="scatter-options" data-search="scatter_prior calibrate_scatter exponential half_normal half_cauchy half-Cauchy lognormal scatter_median scale scatter_log_sd prior sensitivity fixed_scatter">
         <div class="between"><h2>Intrinsic scatter</h2><a href="scatter-priors.html">Choosing a prior</a></div>
         <div class="options">
           <label>Fixed intrinsic scatter<input id="fixedScatter" inputmode="decimal" placeholder="Estimate from data" autocomplete="off"></label>
-          <label id="priorLabel">Scatter prior<select id="scatterPrior"><option value="lognormal">Lognormal (default)</option><option value="half_cauchy">Half-Cauchy</option></select></label>
+          <label id="priorLabel">Scatter prior<select id="scatterPrior"><option value="lognormal">Lognormal (default)</option><option value="exponential">Exponential</option><option value="half_normal">Half-normal</option><option value="half_cauchy">Half-Cauchy</option></select></label>
+          <label id="priorScaleLabel">Set the prior using<select id="priorScale"><option value="median">Median</option><option value="quantile">Known quantile</option></select></label>
+          <label id="probLabel" hidden>Prior probability below threshold<input id="priorProbability" value="0.95" inputmode="decimal" aria-describedby="scatterHelp"></label>
           <label id="medianLabel"><span id="scaleTitle">Prior median</span><input id="scatterMedian" inputmode="decimal" value="0.4" aria-describedby="scatterHelp"></label>
           <label id="logSDLabel">SD of log scatter<input id="scatterLogSD" inputmode="decimal" value="1"></label>
         </div>
@@ -189,7 +194,7 @@
           <label class="full"><input type="checkbox" id="sensitivity">Compare fitted modes under different scatter priors at the same median</label>
         </div>
       </section>
-      <section id="intervals" data-search="bootstrap posterior MCMC sample_posterior credible predictive intervals diagnostics blocked sampler intrinsic scatter">
+      <section id="intervals" data-search="bootstrap posterior MCMC sample_posterior credible predictive intervals diagnostics multimodal mode_starts blocked sampler intrinsic scatter">
         <div class="between"><h2>Uncertainty intervals</h2><a href="sampling.html">Sampling guide</a></div>
         <div class="options">
           <label>Method<select id="uncertainty"><option value="off">Local errors only</option><option value="bootstrap">Pairs bootstrap</option><option id="posteriorChoice" value="posterior">Joint posterior</option></select></label>
@@ -198,7 +203,11 @@
           <label id="chainsLabel" hidden>Chains<input id="chains" value="4" inputmode="numeric"></label>
           <label id="drawsLabel" hidden>Retained draws per chain<input id="draws" value="1000" inputmode="numeric"></label>
           <label id="warmupLabel" hidden>Warmup per chain<input id="warmup" value="500" inputmode="numeric"></label>
-          <label id="samplerLabel" class="full" hidden>Posterior sampler<select id="sampler"><option value="blocked">Blocked · separate scatter update (default)</option><option value="mixed">Mixed · reproduce v1.2.1</option><option value="random_walk">Random walk · reproduce earlier chains</option></select></label>
+          <label id="samplerLabel" class="full" hidden>Posterior sampler<select id="sampler"><option value="blocked">Blocked · separate scatter update (default)</option><option value="multimodal">Multimodal · explore competing solutions</option><option value="mixed">Mixed · reproduce v1.2.1</option><option value="random_walk">Random walk · reproduce earlier chains</option></select></label>
+          <label id="modesLabel" class="full" hidden>Candidate starting points (optional)
+            <textarea id="modeStarts" rows="2" placeholder='[{"a": -1}, {"a": 1}]' spellcheck="false"></textarea>
+            <small>Enter a JSON list of free coefficient values for other solutions. Blank uses automatic candidates. Inspect each chain’s occupancy and transitions.</small>
+          </label>
           <label id="predictionLabel" class="full" hidden>Predictive intervals at the supplied inputs<select id="intervalKind"><option value="">Off</option><option value="signal">Mean signal</option><option value="true">True response with intrinsic scatter</option><option value="measured">Measured response with scatter and noise</option></select></label>
         </div>
         <p class="note" id="intervalHelp" aria-live="polite"></p>

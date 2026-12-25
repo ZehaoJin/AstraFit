@@ -182,7 +182,7 @@ assert demo_file.read_bytes() == (root / "record_lesson.py").read_bytes()
 ast.parse(demo_file.read_text(encoding="utf8"))
 lesson = (dist / "lesson-data.js").read_text(encoding="utf8").split("const lessonData = ")[1]
 demo = json.loads(lesson.splitlines()[0].removesuffix(";"))
-assert demo["version"] == "1.4.0" and "AstraFit 1.4.0" in (root / "learn.html").read_text(encoding="utf8")
+assert demo["version"] == "1.4.1" and "AstraFit 1.4.1" in (root / "learn.html").read_text(encoding="utf8")
 assert len(demo["y"]) == len(demo["trueY"]) == len(demo["truth"]) == 64
 assert [c["sigma"] for c in demo["cases"]] == [0, .4, .9]
 assert demo["grid"] == {
@@ -301,7 +301,7 @@ listed = [name for row in coverage.splitlines() if row.startswith("| ")
           for cell in row.split("|") if cell.strip().startswith("`")
           for name in re.findall(r"`(\w+)`", cell)]
 assert sorted(listed) == sorted(fit_names), "List each fit keyword once in the Builder coverage tables"
-assert len(catalog.select(".entry.api")) == 53
+assert len(catalog.select(".entry.api")) == 56
 assert sum(len(tag.get_text().split(", ")) for tag in catalog.select(".entry.fields > summary span")) == 71
 for entry in catalog.select(".entry"):
     assert entry["data-stage"] in steps
@@ -323,7 +323,7 @@ routes = probes["routes"]
 axes = [[o["value"] for o in control.select("option")] for control in choices.select(".scenario select")]
 assert len(routes) == 360 and set(routes) == {"|".join(case) for case in product(*axes)}
 assert all(b["data-case"] in routes for b in choices.select("[data-case]"))
-print("34 fit arguments, 53 API entries, 71 attributes and 360 likelihood paths verified")
+print("34 fit arguments, 56 API entries, 71 attributes and 360 likelihood paths verified")
 for slug, path in sources.items():
     src = (lib / path).read_text(encoding="utf8")
     expected = re.findall(r"^```[^\n]*\n(.*?)\n```", src, re.M | re.S)
@@ -441,7 +441,16 @@ for script in scripts:
     )
     args = {}
     for kw in fit.keywords:
-        if kw.arg == "domain":
+        if kw.arg is None:
+            call = kw.value
+            assert ast.unparse(call.func) == "af.calibrate_scatter"
+            assert len(call.args) == 1 and ast.literal_eval(call.args[0]) > 0
+            prior = {k.arg: ast.literal_eval(k.value) for k in call.keywords}
+            assert prior["family"] in {"lognormal", "half_cauchy", "half_normal", "exponential"}
+            assert 0 < prior["probability"] < 1 and prior.get("log_sd", 1) > 0
+            assert not any(k.arg in {"scatter_prior", "scatter_median", "scatter_log_sd",
+                                     "fixed_scatter", "estimator"} for k in fit.keywords)
+        elif kw.arg == "domain":
             assert ast.unparse(kw.value) == "allowed"
             fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef))
             assert fn.name == "allowed" and len(fn.body) == 1
@@ -470,7 +479,7 @@ for script in scripts:
     else:
         assert args.get("scatter_median", defaults["scatter_median"]) > 0
         if "scatter_prior" in args:
-            assert args["scatter_prior"] == "half_cauchy" and "scatter_log_sd" not in args
+            assert args["scatter_prior"] in ("half_cauchy", "half_normal", "exponential") and "scatter_log_sd" not in args
         else:
             assert args.get("scatter_log_sd", defaults["scatter_log_sd"]) > 0
     columns = next(

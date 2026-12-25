@@ -10,7 +10,8 @@ interpreting posterior quantiles. `starts=3` enables multiple optimizer
 starts. Inspect `fit.diagnostics["sign_aliases"]` and
 `fit.diagnostics["start_disagreement"]`. These checks can miss modes and
 do not estimate their relative mass. When modes disagree, inspect
-predictions from each and resolve any physical sign convention explicitly.
+predictions from each, resolve any physical sign convention explicitly
+and try [multimodal posterior exploration](#multimodal-posterior-exploration).
 
 For posterior samples, `draws.scatter_upper_limit(level=0.95)` gives the
 one-sided 95th percentile. Check sampling diagnostics first and repeat
@@ -111,9 +112,9 @@ For seeded replay in the same environment, choose `sampler="mixed"` for
 the v1.2.1 joint transition alone or `sampler="random_walk"` for the
 pre-1.2.1 kernel. The new default changes seeded draws when scatter is free.
 Proposals outside the fitted bounds or with
-nonfinite density are rejected. The integrated likelihood retains the
-fit's tangent approximation or fixed quadrature grid. Check integration
-accuracy separately. Runtime usually scales with the total number of
+nonfinite density are rejected. The likelihood retains the fitted integration method.
+Adaptive integration rebuilds its mesh for each proposal. A grid chosen
+by `refine_integration()` stays fixed. Check integration accuracy separately. Runtime usually scales with the total number of
 proposals times the cost of evaluating the likelihood.
 
 `post.samples` is indexed by chain and retained draw and includes the
@@ -122,7 +123,9 @@ and free correlations before truncation. Fixed coefficients and fixed
 scatter have degenerate intervals. The diagnostic dictionaries omit them.
 
 - Inspect every trace with `post.plot(parameter)` and review per-chain
-  `acceptance`. Values below 0.1 or above 0.8 trigger a warning.
+  `acceptance`. Values below 0.1 or above 0.8 trigger a warning. For the
+  multimodal sampler the upper threshold applies to local moves only,
+  since frequent acceptance of well-matched independent jumps is desirable.
 - `rhat` uses the larger of rank-normalized split R-hat and its folded
   version. Values above 1.01 trigger a warning.
 - `ess_bulk` uses rank-normalized split chains. `ess_tail` uses the smaller
@@ -134,6 +137,82 @@ scatter have degenerate intervals. The diagnostic dictionaries omit them.
 the same isolated mode. Check alternative initial fits and priors for
 difficult or multimodal problems. Increase warmup and retained draws as
 needed. Short smoke tests cannot establish posterior calibration.
+
+## Multimodal posterior exploration
+
+Choose `sampler="multimodal"` when widely separated solutions fit the
+observations. For example, suppose the training sample only measures
+objects at z = 0. The relation below constrains the magnitude of a but
+leaves its sign ambiguous. At x = 0 and z = 1 that sign changes the
+predicted signal. A chain confined to one sign can give misleadingly
+narrow intervals even with a reassuring split R-hat.
+
+```python
+import astrafit as af
+import numpy as np
+
+x = np.linspace(-2, 2, 80)
+data = dict(x=x, z=np.zeros_like(x), y=x + 0.25 * (-1.)**np.arange(len(x)))
+fit = af.fit("a**2*x+a*z", data, initial={"a": 1.0},
+             fixed_scatter=0.25, statistics=False)
+post = fit.sample_posterior(
+    sampler="multimodal", mode_starts=[{"a": -1.0}],
+    draws=900, warmup=200, chains=4, seed=77,
+)
+for key in ("mode_centers", "mode_occupancy", "mode_switches", "warnings"):
+    print(key, post.diagnostics[key])
+if post.diagnostics["converged"]:
+    print((post.samples.a > 0).mean())
+    print(post.predictive_interval({"x": [0.0], "z": [1.0]}))
+```
+
+Here the likelihood and prior are symmetric, so each sign has posterior
+probability one half. With a different prior the two probabilities can be
+unequal. Posterior averages can even fall in a region of very low density.
+Plot traces and inspect predictions conditional on each solution.
+
+**Finding candidate centers.** In addition to the fitted MAP, the sampler
+tries feasible coefficient sign flips and reoptimizes the recorded
+solutions from `starts`. It also tries combined reflections of up to four
+identified sign aliases. Supply `mode_starts` as a nonempty list of mappings
+of free coefficient names to finite, in-bounds initial values. For example,
+use `[{"p": 1.0}, {"p": 5.3}]` to probe two phases in `cos(p)*x`.
+Each mapping overrides the indicated coefficients at the fitted point.
+All free parameters are reoptimized jointly. Nearby duplicate solutions
+are merged. Inspect `failed_mode_starts` before interpreting the draws.
+
+**Moving between solutions.** Each chain starts near a candidate center in
+turn. On 70% of steps a joint proposal draws from an equal mixture of
+seven-degree-of-freedom multivariate Student distributions centered on
+these solutions. Each uses its own local scale matrix. For a trial from
+$u$ to $v$ the acceptance probability is
+$\min(1, \pi(v)q(u)/(\pi(u)q(v)))$, where $\pi$ is the full posterior
+density in the sampler coordinates and $q$ is the **whole** proposal mixture,
+including the component scale determinants. Equal proposal weights do not
+impose equal posterior weights. The mixture stays fixed. The remaining
+steps use the local random walk, with its scale adapted during warmup only.
+Free log scatter also receives the separate blocked update.
+
+**Checking exploration.** Each retained draw is assigned to the component
+with highest proposal density. These labels describe approximate regions
+and can be ambiguous for overlapping modes.
+
+- `mode_centers` lists candidate points in column order. `mode_occupancy`
+  gives each chain's fraction of retained draws in each region.
+  `mode_switches` counts changes of label between consecutive retained
+  draws within each chain.
+- With several centers, every chain must visit each region and switch at
+  least twice. The split R-hat and effective sample size of each region's
+  indicator, `mode_rhat` and `mode_ess`, must pass 1.01 and 400 respectively.
+  A very unlikely mode can fail these conservative checks. Review the
+  traces and run longer before drawing conclusions about its mass.
+- Unresolved fit disagreement, failed searches and incomplete enumeration
+  of known sign combinations also prevent a clean convergence report.
+
+The search can miss additional modes, especially for periodic equations.
+Use alternative starts and plausible physical bounds. This option leaves
+the fitted coefficients, local covariance and Laplace evidence unchanged.
+The evidence remains local to the fitted solution.
 
 ## Draw summaries and predictions
 
@@ -163,8 +242,9 @@ See [physical support](domains.md) for integration limitations.
 | `"measured"` | True response plus measurement noise conditioned on predictor errors |
 
 Gaussian predictor posteriors use direct random draws, with a truncated
-projection for one interval. Rows requiring numerical integration resample
-the fitted rule's nodes according to their conditional weights. The response
+projection for one interval. Both `adaptive` and `normal_grid` draw from
+the continuous conditional Gaussian for prediction. Other numerical rows
+resample the fitted rule's nodes according to their conditional weights. The response
 uses the fitted integration mode and the specified symmetric or split
 measurement kernel. At exact inputs the signal interval measures only
 parameter uncertainty. Bootstrap prediction mixes simulations from the

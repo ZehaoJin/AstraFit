@@ -186,6 +186,37 @@ exceeds one millionth of the computed score on the probability scale.
 independent integral over a wider range. This bound concerns truncation
 alone. It cannot diagnose sub-grid peaks or justify finite moments.
 
+[Adaptive integration](adaptive.md) uses the same eligibility rules as
+`normal_grid`. It subdivides the likelihood integral around response
+structure while keeping the predictor-only forecast separate.
+
+### Refitting on doubled grids
+
+For more general numerical integrals, including several noisy predictors,
+use `checked = fit.refine_integration(max_samples=8192)` on training data.
+This creates a new fit. Starting at twice the configured point count, it
+refits with direct quadrature and the original seed, keeping a fixed grid
+throughout each optimization. The cap must be a power of two at least
+twice the original count. An analytic-only fit needs no refinement.
+
+Each candidate is rescored **at its own fitted parameters** using half
+the points and again using the full count with seed incremented by one.
+Both joint and conditional log likelihoods must agree to `tolerance=0.05`
+per row and `total_tolerance=0.5` in the sum, in natural log units. The
+optimizer must converge and the reported minimum effective counts across
+the three grids must reach four. If these checks fail, the count doubles
+again. Budget exhaustion raises `RuntimeError`. Inspect
+`checked.diagnostics["integration_refinement"]["attempts"]` for the history.
+
+The checks can miss structure absent from every grid. They test scores at
+the optimum and give no bound on parameter shifts, predictive tails,
+evidence or accuracy elsewhere in the posterior. Compare independent
+references for demanding problems. Subsequent draws use the chosen grid.
+For validation, keep held-out responses out of the choice of resolution.
+The helper rejects fits with attached cross-validation results. Conversely,
+`checked.cross_validate()` rejects a full-data-refined grid. Choose a fixed
+resolution in advance or determine it separately inside each training fold.
+
 ### Predictive moments near singularities
 
 For a positive predictor with nonzero density arbitrarily close to zero,
@@ -375,10 +406,14 @@ same normalized density in log coordinates. See the
 [scatter prior study](scatter-priors.md) for calibration, coverage
 and cautions about exact detections.
 
+The exponential and half-normal options use this same log-coordinate
+Jacobian. Their physical medians determine their scales. See the
+[quantile formulas](scatter-priors.md) for all four built-in families.
+
 An exactly interpolated detection with exact predictors contributes a
 density proportional to $1/s$. With a fixed equation and all other
 measurements having positive widths, even one such detection yields a
-divergent integral under the half-Cauchy prior. A finite local mode can
+divergent integral under a half-Cauchy, exponential or half-normal prior. A finite local mode can
 coexist with this divergence. Free coefficients can change integrability,
 but the joint objective can still be unbounded. AstraFit screens the fully
 exact detections separately by bounded least squares, using the initial

@@ -6,7 +6,7 @@ When the source includes the walkthrough MP4, open **Docs** and select **Watch t
 
 ## Interactive guide
 
-All 2,280 measurement settings were recorded with AstraFit 1.4.0. The two reference fits with noisy x now display weak-scatter cautions. The guide has eight topics in three chapters. Each figure leads into **AstraFit implementation**, with the mathematics, a Python example and links to the relevant options and source.
+All 2,280 measurement settings were recorded with AstraFit 1.4.1. The two reference fits with noisy x now display weak-scatter cautions. The guide has eight topics in three chapters. Each figure leads into **AstraFit implementation**, with the mathematics, a Python example and links to the relevant options and source.
 
 1. **Statistical model** — Explore [measurement error and intrinsic scatter](dist/flow.html#start), see how upper limits enter the likelihood and combine a [predictor population with physical constraints](dist/flow.html#population).
 2. **Fitting methodology** — Inspect the [likelihood of one observation](dist/flow.html#score), vary the [prior on a fitted parameter](dist/flow.html#estimation), and test [when a local approximation breaks down](dist/flow.html#integrate).
@@ -41,13 +41,15 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 
 The generated `af.fit()` call omits settings that match AstraFit’s defaults. It keeps explicit coefficient names and `strict_names=True`. The notebook example includes `integration="quadrature"` because AstraFit normally uses the tangent method. If you specify gaps or a domain rule, AstraFit selects quadrature automatically.
 
-AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.4.0 to use all builder options. Install the plot extra for residual plots.
+AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.4.1 to use all builder options. Install the plot extra for residual plots.
 
 If an exact covariate informs a noisy predictor, select **Joint Gaussian · include exact inputs**. Check the population assumption and compare with the default. An externally calibrated mixture can also include every predictor. Use the displayed ordering for all its arrays. Columns omitted from the suggested CSV header are excluded before fitting.
 
-For a curve with one uncertain predictor, choose **Normal grid** when its errors are symmetric and there are no predictor cuts. Under **Check integration**, eligible fits compare both Sobol quadrature and a deterministic normal grid. Inspect worst-row changes and the reported effective counts. A pole can invalidate means even if the log likelihood looks stable.
+For a curve with one uncertain predictor, choose **Adaptive** to resolve narrow likelihood peaks, or **Normal grid** to compare fixed nodes, when its errors are symmetric and there are no predictor cuts. Under **Check integration**, eligible fits compare both Sobol quadrature and a deterministic normal grid. Inspect worst-row changes and the reported effective counts. A pole can invalidate means even if the log likelihood looks stable.
 
-For a MAP fit select **Joint posterior** under **Uncertainty intervals**. The default blocked sampler adds a separate step for free intrinsic scatter. For historical chains choose **Mixed** (v1.2.1) or **Random walk** (earlier versions). Review the printed diagnostics before using any intervals.
+For numerical tangent or quadrature fits, enter a **Refit** cap such as 8192 to request doubled Sobol grids on training data. Leave it blank for analytic fits or cross-validation. See [integration checks](../docs/method.md#refitting-on-doubled-grids).
+
+For a MAP fit select **Joint posterior** under **Uncertainty intervals**. The default blocked sampler adds a separate step for free intrinsic scatter. Choose **Multimodal** to explore separated solutions. Supply optional candidate starts as JSON, for example `[{"a":-1},{"a":1}]`. Compare occupancy and switches across chains. For historical chains choose **Mixed** (v1.2.1) or **Random walk** (earlier versions). Review the printed diagnostics before using any intervals.
 
 ### Choose error sources
 
@@ -107,9 +109,9 @@ Open **Device, optimization &amp; integration**. The default CPU setting leaves 
 
 ### Choose a scatter prior
 
-Leave **Fixed intrinsic scatter** empty and choose **MAP**. The default lognormal has median 0.4 in response units and a natural-log SD of 1. Select **Half-Cauchy** to specify its scale using the same median field. Use a scale appropriate to the scientific problem. The half-Cauchy gives more weight to very small scatter and has a heavy tail. Exact detections that the model can interpolate may make this fit invalid.
+Leave **Fixed intrinsic scatter** empty and choose **MAP**. The default lognormal has median 0.4 in response units and a natural-log SD of 1. Choose **Known quantile** to specify a threshold and its prior probability for lognormal, half-normal, exponential or half-Cauchy scatter. Use information independent of the fitted data. Use a scale appropriate to the scientific problem. The half-Cauchy gives more weight to very small scatter and has a heavy tail. Exact detections that the model can interpolate may make this fit invalid.
 
-Select **Compare scatter priors at the same median** to refit with lognormal SDs 1 and 2 and a half-Cauchy. Inspect the scatter estimates and warnings together. See the [matched simulations](../docs/scatter-priors.md). Maximum likelihood and fixed scatter omit the scatter prior. Fixing scatter at zero requires positive response errors on every row.
+Select **Compare scatter priors at the same median** to refit with lognormal SDs 1 and 2, exponential, half-normal and half-Cauchy shapes. Inspect the scatter estimates and warnings together. See the [matched simulations](../docs/scatter-priors.md). Maximum likelihood and fixed scatter omit the scatter prior. Fixing scatter at zero requires positive response errors on every row.
 
 ### Configure a single-equation fit
 
