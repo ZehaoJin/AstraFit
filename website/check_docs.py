@@ -260,6 +260,8 @@ for section in flow.select(".stages > section"):
 example = (dist / "fit-example.js").read_text(encoding="utf8")
 trace = json.loads(example.split("const fitExample = ")[1].strip().removesuffix(";"))
 assert trace["version"] == flow.select_one(".brand span").get_text()
+assert flow.select_one("#recorded-warnings") and isinstance(trace["warnings"], list)
+assert all(isinstance(w, str) and w.strip() for w in trace["warnings"])
 with (dist / "examples/synthetic_data.csv").open(encoding="utf8") as f:
     observations = list(csv.DictReader(f))
 assert len(trace["mass"]) == len(observations) == int(flow.select_one("#observation")["max"])
@@ -297,7 +299,7 @@ listed = [name for row in coverage.splitlines() if row.startswith("| ")
           for cell in row.split("|") if cell.strip().startswith("`")
           for name in re.findall(r"`(\w+)`", cell)]
 assert sorted(listed) == sorted(fit_names), "List each fit keyword once in the Builder coverage tables"
-assert len(catalog.select(".entry.api")) == 52
+assert len(catalog.select(".entry.api")) == 53
 assert sum(len(tag.get_text().split(", ")) for tag in catalog.select(".entry.fields > summary span")) == 71
 for entry in catalog.select(".entry"):
     assert entry["data-stage"] in steps
@@ -319,7 +321,7 @@ routes = probes["routes"]
 axes = [[o["value"] for o in control.select("option")] for control in choices.select(".scenario select")]
 assert len(routes) == 360 and set(routes) == {"|".join(case) for case in product(*axes)}
 assert all(b["data-case"] in routes for b in choices.select("[data-case]"))
-print("34 fit arguments, 52 API entries, 71 attributes and 360 likelihood paths verified")
+print("34 fit arguments, 53 API entries, 71 attributes and 360 likelihood paths verified")
 for slug, path in sources.items():
     src = (lib / path).read_text(encoding="utf8")
     expected = re.findall(r"^```[^\n]*\n(.*?)\n```", src, re.M | re.S)

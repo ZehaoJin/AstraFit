@@ -69,6 +69,18 @@ class Draws:
         """Equal-tail posterior credible intervals or percentile bootstrap intervals."""
         return _quantiles(self.samples, level)
 
+    def scatter_upper_limit(self, level=0.95):
+        """One-sided posterior quantile of free scatter, in response units.
+
+        Check chain diagnostics and prior sensitivity before interpretation.
+        A continuous positive prior does not assign mass to exact zero.
+        """
+        if self.method != "posterior" or self._engine.options.fixed_scatter is not None:
+            raise ValueError("An upper limit requires posterior draws with free scatter")
+        if not 0 < level < 1:
+            raise ValueError("Use a level strictly between zero and one")
+        return float(self.samples[SCATTER].quantile(level))
+
     def plot(self, parameter=SCATTER, *, ax=None):
         """Show separate posterior traces or a bootstrap histogram."""
         import matplotlib.pyplot as plt
@@ -130,7 +142,12 @@ class Draws:
 
 def _latent(m, mu, cov, rng):
     """Draw a true predictor vector per row given the measured predictors."""
-    _, mean, C, _, _, nodes, weights = m.hosts(mu, cov)
+    if m.options.integration == "normal_grid":
+        # The grid integrates a continuous, unrestricted Gaussian.
+        _, mean, C = m.gaussian(mu, cov)
+        nodes = weights = None
+    else:
+        _, mean, C, _, _, nodes, weights = m.hosts(mu, cov)
     if nodes is not None:
         # Draw independently across rows from the same weighted rule as the fit.
         if not torch.isfinite(weights.logsumexp(1)).all():
@@ -513,6 +530,11 @@ def sample_posterior(result, draws=1000, *, warmup=500, chains=4, seed=42, sampl
         moves.append(counts)
     index = pd.MultiIndex.from_product([range(chains), range(draws)], names=["chain", "draw"])
     warnings = []
+    if result.diagnostics["sign_aliases"] or result.diagnostics["start_disagreement"]:
+        warnings.append(
+            "Fit diagnostics indicate competing solutions. Chains start near one fit and "
+            "may miss other modes. Compare separate starts before interpreting intervals"
+        )
     diag = dict(
         warmup=warmup,
         chains=chains,

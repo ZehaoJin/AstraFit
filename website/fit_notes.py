@@ -159,12 +159,12 @@ FIT = {
         "Quadrature evaluates nonlinear equations at possible true inputs. Affine "
         "relations can still use analytic formulas. Split predictor errors, multiple "
         "active limits or a bound with a split or censored response can require Sobol "
-        "points even in tangent mode. A large tangent error triggers a warning only.",
+        "points even in tangent mode. Nonlinear tangents trigger a warning. The deterministic `normal_grid` option uses one unrestricted noisy predictor with symmetric errors.",
         'integration="quadrature"',
     ),
     "samples": (
         "likelihood",
-        "Numerical integration uses 512 scrambled Sobol points per integration grid.",
+        "Default quadrature uses 512 scrambled Sobol points. The normal grid requires at least 64 points on curves.",
         "Use a power of two of at least 2. Analytic calculations skip the grid and "
         "report zero integration samples. Low effective sample counts trigger a warning. "
         "Check a denser grid with `result.check_integration()` or refit to compare estimates.",
@@ -256,7 +256,7 @@ FIT = {
     "starts": (
         "optimizer",
         "AstraFit tries one initial solution and retries a failed solve once.",
-        "Additional starts use seeded perturbations clipped to the bounds. Converged "
+        "Additional starts first reflect feasible coefficient signs, then use seeded perturbations. Converged "
         "solutions take priority, then the lowest objective. The retry resets free "
         "scatter to `scatter_median` and correlation coordinates to zero. The same "
         "policy applies to auxiliary fits.",

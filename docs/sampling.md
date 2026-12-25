@@ -5,6 +5,17 @@ row resampling to study the estimator's variability or sample the joint
 posterior to obtain credible intervals under your chosen priors. Both
 workflows condition on one specified equation.
 
+For a potentially multimodal fit, compare independent starts before
+interpreting posterior quantiles. `starts=3` enables multiple optimizer
+starts. Inspect `fit.diagnostics["sign_aliases"]` and
+`fit.diagnostics["start_disagreement"]`. These checks can miss modes and
+do not estimate their relative mass. When modes disagree, inspect
+predictions from each and resolve any physical sign convention explicitly.
+
+For posterior samples, `draws.scatter_upper_limit(level=0.95)` gives the
+one-sided 95th percentile. Check sampling diagnostics first and repeat
+under plausible priors when the scatter is near or below the noise scale.
+
 ```python
 import astrafit as af
 import numpy as np

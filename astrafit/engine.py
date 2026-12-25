@@ -1,20 +1,23 @@
 """Latent multivariate normal regression in training-standardized coordinates."""
 
+import ast
 import math
 from functools import cached_property
 import numpy as np
 import pandas as pd
 import torch
 
-from .data import tensor, limits, DTYPE
+from .data import as_bounds, tensor, limits, DTYPE
 from .population import GaussianMixture, combine_reports
 from .support import FixedRule, prepare
 from .integration import (
     LOG2PI,
+    NORMAL_LIMIT,
     cholesky,
     interval,
     logavg,
     nodes,
+    normal_grid,
     normal_logpdf,
     prior_gate,
     proposals,
@@ -64,8 +67,16 @@ class Regression:
         if (options.exclude or options.domain is not None) and options.integration == "tangent":
             raise ValueError("Use integration='quadrature' with exclude or domain")
         self.affine = formula.affine(self.cols)
-        if options.integration not in ("tangent", "quadrature"):
-            raise ValueError("integration must be 'tangent' or 'quadrature'")
+        if options.integration not in ("tangent", "quadrature", "normal_grid"):
+            raise ValueError("integration must be 'tangent', 'quadrature' or 'normal_grid'")
+        if options.integration == "normal_grid" and (
+            d != 1 or options.constraints or options.exclude or options.domain is not None
+            or (data.minus[:, self.cols[0]] != data.plus[:, self.cols[0]]).any()
+        ):
+            raise ValueError(
+                "normal_grid requires one noisy predictor, symmetric predictor errors "
+                "and unrestricted support. Use integration='quadrature' for other cases"
+            )
         if not d:
             self.bounds = limits(data, options.constraints, None, None)
             prepare(self)
@@ -124,12 +135,16 @@ class Regression:
                 numerical |= self.censored != 0
         fixed_points = self.region is not None and self.region.fixed
         if (len(self.bounds) > 1 or fixed_points
-                or (not self.affine and options.integration == "quadrature")):
+                or (not self.affine and options.integration != "tangent")):
             numerical[:] = True
         numerical = numerical.cpu().numpy()
-        self.grid = (
-            nodes(d, options.samples, options.seed, device=self.device) if numerical.any() else None
-        )
+        self.grid = None
+        if numerical.any():
+            self.grid = (
+                normal_grid(options.samples, device=self.device)
+                if options.integration == "normal_grid"
+                else nodes(d, options.samples, options.seed, device=self.device)
+            )
         if fixed_points:
             self.fixed_rule = FixedRule(self.region)
         if numerical.any() and not numerical.all() and self.region is None:
@@ -230,6 +245,14 @@ class Regression:
             draws, logw = self.fixed_rule.integrate(mu, T)
             return self._weighted(draws, logw, moments)
         base, m, C = self.gaussian(mu, T)
+        if self.grid is not None and self.options.integration == "normal_grid":
+            # A fixed rule in standardized coordinates preserves derivatives
+            # through the conditional location and scale. Exact cells have
+            # zero variance, so exclude their square roots from autograd.
+            z, logw = self.grid
+            sd = C[:, 0].masked_fill(self._exact, 1.0).sqrt().masked_fill(self._exact, 0.0)
+            draws = m[:, None, :] + sd[:, None, :] * z
+            return base, m, C, m, C, draws, logw.expand(self.n, -1)
         if self.region is not None:
             base = base - self.region.gate(mu, T)
             if self.grid is not None:
@@ -375,7 +398,21 @@ class Regression:
         cond = joint - torch.logsumexp(host, 0)
         if not report:
             return joint, cond
-        return joint, cond, combine_reports(results, torch.softmax(host, 0), cond)
+        combined = combine_reports(results, torch.softmax(host, 0), cond)
+        # Flag a possible singularity or unresolved peak in any component.
+        # This conservative check can include components with small mass.
+        forecasts = [r[2]["predictions"] for r in results]
+        combined["predictions"]["response_ess"] = np.minimum.reduce(
+            [p.response_ess.to_numpy() for p in forecasts]
+        )
+        combined["predictions"]["moment_risk"] = np.maximum.reduce(
+            [p.moment_risk.to_numpy() for p in forecasts]
+        )
+        if "grid_tail_risk" in forecasts[0]:
+            combined["predictions"]["grid_tail_risk"] = np.maximum.reduce(
+                [p.grid_tail_risk.to_numpy() for p in forecasts]
+            )
+        return joint, cond, combined
 
     def _component(self, coeff, s, mu, T, *, report, hosts=None, tangent=None):
         s2 = s.square()
@@ -398,7 +435,7 @@ class Regression:
         if hosts is None:
             hosts = self.hosts(mu, T, moments=report)
         host, m, C, mean, post, draws, weights = hosts
-        direct = draws is not None and self.options.integration == "quadrature" and (
+        direct = draws is not None and self.options.integration != "tangent" and (
             not self.affine or self.region is not None
         )
         if not direct:
@@ -463,6 +500,37 @@ class Regression:
         )
         var = s2 - self.removed + spread
         result = self._report(true, predicted, var, latent, post, weights, cond)
+        predictions = result["predictions"]
+        if draws is not None and self.data.has_response:
+            # Normalize conditional *response* contributions. These weights
+            # must never be used for forecasts, which condition on x alone.
+            prob = torch.softmax(parts.detach() + weights.detach(), dim=1)
+            count = prob.square().sum(1).reciprocal()
+            count = count.masked_fill(self._exact.all(1), 0.0)
+            predictions["response_ess"] = count.cpu().numpy()
+            if self.options.integration == "normal_grid":
+                # Bound the omitted tails by their Gaussian probability
+                # times a bound on the response density (or event probability).
+                # This cannot detect unresolved peaks *inside* the grid.
+                variance = s2.detach() + torch.minimum(self.ym, self.yp).square() - self.removed
+                peak = -0.5 * (LOG2PI + variance.log())
+                peak = peak + (self.ym != self.yp).double() * math.log(2)
+                if self.censored is not None:
+                    peak = peak.masked_fill(self.censored != 0, 0.0)
+                tail = math.log(math.erfc(NORMAL_LIMIT / math.sqrt(2)))
+                uncertain = (peak + tail - cond.detach()) > math.log(1e-6)
+                flag = uncertain & ~self._exact.all(1)
+                predictions["grid_tail_risk"] = flag.double().cpu().numpy()
+        if not self.affine:
+            risk = self._pole_risk()
+            if direct and weights.shape[1] >= 32:
+                # Indicate when one node contributes more than half the
+                # variance. Ignore round-off on nearly constant signals.
+                contribution = p.detach() * (measured.detach() - predicted.detach()[:, None]).square()
+                scale = torch.maximum(predicted.detach().abs(), measured.detach().abs().amax(1))
+                tol = (64 * torch.finfo(DTYPE).eps * scale).square()
+                risk |= (spread.detach() > tol) & (contribution.amax(1) > 0.5 * spread.detach())
+            predictions["moment_risk"] = risk.double().cpu().numpy()
         if not direct and not self.affine:
             # Local check only. A finite probe set cannot exclude poles.
             w, V = torch.linalg.eigh(post.detach())
@@ -474,7 +542,116 @@ class Regression:
             result["predictions"]["tangent_error"] = np.divide(
                 discrepancy.detach().cpu().numpy(), sd, where=sd > 0, out=np.zeros_like(sd)
             )
+        if self._divergent_reciprocal():
+            # The conditional density is positive arbitrarily close to zero.
+            # Finite midpoint estimates cannot define these moments. Keep
+            # the response likelihood and exact-predictor rows available.
+            noisy = (~self._exact[:, 0]).cpu().numpy()
+            predictions.loc[noisy, ["true_mean", "measured_mean", "measured_sd"]] = np.nan
         return joint, cond, result, host
+
+    def _divergent_reciprocal(self):
+        """Only certify a simple pole with known support, never infer cancellation."""
+        node = self.formula.tree
+        if (self.d != 1 or len(self.formula.variables) != 1 or self.region is not None
+                or not isinstance(node, ast.BinOp)):
+            return False
+        if isinstance(node.op, ast.Div):
+            if not isinstance(node.left, ast.Constant) or not node.left.value:
+                return False
+            base = node.right
+        elif isinstance(node.op, ast.Pow):
+            power = node.right
+            if not (isinstance(power, ast.UnaryOp) and isinstance(power.op, ast.USub)
+                    and isinstance(power.operand, ast.Constant) and power.operand.value == 1):
+                return False
+            base = node.left
+        else:
+            return False
+        return (isinstance(base, ast.Name) and base.id == self.formula.variables[0]
+                and all(b.lower <= 0 <= b.upper for b in as_bounds(self.options.constraints)))
+
+    def _pole_risk(self):
+        """Screen possible poles without evaluating the equation at a cut."""
+        risk = torch.zeros(self.n, dtype=torch.bool, device=self.device)
+        if self.formula.tree is None:
+            return risk
+        active = {self.formula.variables[j]: i for i, j in enumerate(self.cols)}
+        for node in ast.walk(self.formula.tree):
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+                scope = node.right
+            elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+                if isinstance(node.right, ast.Constant) and node.right.value >= 0:
+                    continue
+                scope = node.left
+            elif isinstance(node, ast.Call) and node.func.id == "tan":
+                scope = node
+            else:
+                continue
+            # For a simple reciprocal, a bound strictly away from zero
+            # or an open hole containing zero rules out this pole. A bound
+            # at zero does not. Compound denominators are screened conservatively.
+            if isinstance(scope, ast.Name):
+                name = scope.id
+                if any(lo < 0 < hi for lo, hi in (self.options.exclude or {}).get(name, ())):
+                    continue
+                if any(set(b.weights) == {name} and (b.lower > 0 or b.upper < 0)
+                       for b in as_bounds(self.options.constraints)):
+                    continue
+            for item in ast.walk(scope):
+                if isinstance(item, ast.Name) and item.id in active:
+                    risk |= ~self._exact[:, active[item.id]]
+        return risk
+
+    def integration_diagnostics(self, predictions, warnings):
+        """Summarize row checks for a fit or a fixed-parameter comparison."""
+        ess = predictions.response_ess.to_numpy()
+        contributing = ess[ess > 0]
+        low = int((contributing < 4).sum())
+        risk = int(predictions.moment_risk.sum())
+        tail = int(predictions.grid_tail_risk.sum()) if "grid_tail_risk" in predictions else 0
+        checks = dict(
+            min_response_effective_samples=float(contributing.min()) if contributing.size else None,
+            low_response_rows=low,
+            moment_risk_rows=risk,
+            grid_tail_risk_rows=tail,
+        )
+        if warnings is None:
+            return checks
+        if not self.affine and self.options.integration == "tangent":
+            method = "tangent+quadrature" if self.grid is not None else "tangent"
+            if predictions.tangent_error.max(skipna=False) <= 0.25:
+                warnings.append(
+                    "Tangent approximation for a nonlinear relation. Check integration='quadrature' "
+                    "even when local tangent errors are small"
+                )
+        elif self.grid is None:
+            method = "analytic"
+        elif self.parts:
+            method = "analytic+quadrature"
+        else:
+            method = self.options.integration if not self.affine else "quadrature"
+        if low:
+            warnings.append(
+                f"Low response effective sample count on {low} row(s). Check row log scores "
+                "with denser integration before comparing or interpreting fits"
+            )
+        if predictions.measured_sd.isna().any():
+            warnings.append(
+                "Predictive moments do not exist for this reciprocal at uncertain inputs "
+                "whose support reaches zero. Use predictive quantiles and check physical bounds"
+            )
+        elif risk:
+            warnings.append(
+                f"Possible pole or unstable predictive moments on {risk} row(s). "
+                "Verify the equation domain and compare predictive quantiles before using means or SDs"
+            )
+        if tail:
+            warnings.append(
+                f"Normal grid tail bound is large on {tail} row(s). Verify these scores "
+                "with a wider independent integration rule"
+            )
+        return dict(integration_method=method, **checks)
 
     def _report(self, true, predicted, var, latent, C, weights, cond):
         shift = math.sqrt(2 / math.pi) * (self.ym - self.yp)
@@ -494,6 +671,8 @@ class Regression:
             index=ix,
         )
         forecasts["tangent_error"] = 0.0
+        forecasts["response_ess"] = 0.0
+        forecasts["moment_risk"] = 0.0
         if not np.isfinite(forecasts.to_numpy()).all() or (
             self.data.has_response and (forecasts.measured_sd <= 0).any()
         ):

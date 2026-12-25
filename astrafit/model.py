@@ -21,8 +21,8 @@ def _metrics(df):
     nll = float(df.nll.mean())
     if "censoring" in df:
         df = df[df.censoring == "detected"]
-        if not len(df):
-            return dict(rmse=math.nan, wrmse=math.nan, nll=nll, coverage=math.nan, bias=math.nan)
+    if not len(df) or df.measured_sd.isna().any():
+        return dict(rmse=math.nan, wrmse=math.nan, nll=nll, coverage=math.nan, bias=math.nan)
     e = (df.observed - df.measured_mean).to_numpy()
     sd = df.measured_sd.to_numpy()
     return dict(
@@ -60,7 +60,7 @@ def _attempt(problem, start, regularize, curvature=True):
     return second
 
 
-def _multistart(problem, start, regularize, curvature):
+def _multistart(problem, start, regularize, curvature, starts):
     """Optional reproducible dispersed starts in the same objective and measure."""
     if problem.o.starts == 1 or not problem.size:
         return _attempt(problem, start, regularize, curvature)
@@ -72,12 +72,21 @@ def _multistart(problem, start, regularize, curvature):
         initial = start
         if i:
             z = start_cpu + 0.5 * rng.normal(size=problem.size) * scale
+            # Nearby perturbations can all stay on the same side of a
+            # coefficient sign ambiguity. Include a feasible reflection.
+            if i == 1 and problem.k:
+                for j in range(len(problem.free)):
+                    flip = -start_cpu[j]
+                    if flip and problem.low[j] <= flip <= problem.high[j]:
+                        z[j] = flip
             initial = torch.as_tensor(np.clip(z, problem.low, problem.high), device=start.device)
         try:
             fit = problem.solve(initial, regularize=regularize, curvature=False)
             loss = float(problem.objective(fit.z, regularize).detach())
             if math.isfinite(loss):
                 candidates.append((fit.success, loss, fit.z))
+                if starts is not None and fit.success:
+                    starts.append((i + 1, loss, fit.z))
         except (RuntimeError, ArithmeticError, ValueError):
             continue
     if not candidates:
@@ -88,14 +97,14 @@ def _multistart(problem, start, regularize, curvature):
     return fit
 
 
-def _solve(problem, start, regularize, curvature=True):
+def _solve(problem, start, regularize, curvature=True, *, starts=None):
     """Check direct and auxiliary ML solutions near the scatter boundary.
 
     The log-scatter gradient is the variance score times 2*s**2. A step
     straight to the numerical floor can therefore pass even a strict
     gradient test at a point with a strong ascent direction in variance.
     """
-    fit = _multistart(problem, start, regularize, curvature)
+    fit = _multistart(problem, start, regularize, curvature, starts)
     if regularize or not problem.fit_scatter:
         return fit
     noise = torch.maximum(problem.m.ym, problem.m.yp).median()
@@ -146,6 +155,96 @@ def _solve(problem, start, regularize, curvature=True):
     fit.success = False
     fit.message += " | ML scatter boundary check found an unrecovered likelihood gain"
     return fit
+
+
+def _mode_checks(problem, fit, regularize, starts, warnings):
+    """Screen for separated solutions. A clean screen cannot prove uniqueness."""
+    m = problem.m
+
+    def loss(z):
+        try:
+            value = float(problem.objective(z, regularize).detach())
+        except (ArithmeticError, RuntimeError, ValueError):
+            return math.inf
+        return value if math.isfinite(value) else math.inf
+
+    solutions = []
+    disagreement = None
+    if starts:
+        _, best, z = min(starts, key=lambda item: item[1])
+        for number, score, point in starts:
+            (coeff, scatter, _, _), _ = problem.decode(point)
+            solutions.append(dict(
+                start=number, objective=score, intrinsic_scatter=float(scatter),
+                coefficients=dict(zip(m.formula.params, map(float, coeff))),
+            ))
+        # A difference in achieved objective or a barrier in optimizer
+        # coordinates is a reason to inspect the separate fits.
+        if len(starts) > 1:
+            disagreement = any(
+                score > best + 0.01 or (
+                    not torch.allclose(point, z) and loss((point + z) / 2) > score + 1.
+                )
+                for _, score, point in starts
+            )
+            if disagreement:
+                warnings.append(
+                    "Independent starts disagree. Inspect start_solutions and compare predictions "
+                    "before using local uncertainty or evidence"
+                )
+    aliases = []
+    if problem.free and fit.success:
+        # First check cheap predictions at the anchor. Confirm candidates
+        # against the full target, including latent inputs and priors.
+        reference = m.formula(m.anchor, fit.args[0])
+        for i, name in enumerate(problem.free):
+            value = -float(fit.z[i])
+            if not value or not problem.low[i] <= value <= problem.high[i]:
+                continue
+            alternate = fit.z.clone()
+            alternate[i] = value
+            candidate = m.formula(m.anchor, problem.coeff(alternate))
+            if not torch.allclose(reference, candidate, rtol=1e-9, atol=0.):
+                continue
+            score = loss(fit.z)
+            if (abs(loss(alternate) - score) <= 1e-7
+                    and loss((alternate + fit.z) / 2) > score + 1.):
+                aliases.append(name)
+        if aliases:
+            warnings.append(
+                f"Sign ambiguity for {', '.join(aliases)}. Opposite signs have equal objective "
+                "and a worse midpoint. Compare both solutions and their predictions"
+            )
+    return dict(start_solutions=solutions, start_disagreement=disagreement, sign_aliases=aliases)
+
+
+def _scatter_checks(problem, scatter, predictions, warnings):
+    """Separate predictive uncertainty from the intrinsic variance contribution."""
+    options = problem.o
+    if predictions.measured_sd.isna().any():
+        return dict(noise_scale=None, scatter_prior_mass_below_noise=None)
+    intrinsic = scatter**2
+    if options.robust is not None:
+        probability, ratio = options.robust
+        intrinsic *= 1 + probability * (ratio**2 - 1)
+    variance = predictions.measured_sd.to_numpy()**2 - intrinsic
+    noise = float(np.median(np.sqrt(np.maximum(0., variance))))
+    mass = None
+    if problem.fit_scatter and options.estimator == "map":
+        if options.scatter_prior == "half_cauchy":
+            mass = 2 * math.atan(noise / options.scatter_median) / math.pi
+        elif options.scatter_prior in (None, "lognormal"):
+            mass = 0.
+            if noise > 0.:
+                z = (math.log(noise) - math.log(options.scatter_median)) / options.scatter_log_sd
+                mass = 0.5 * math.erfc(-z / math.sqrt(2.))
+    if problem.fit_scatter and scatter <= noise:
+        warnings.append(
+            "Scatter is below typical predictive noise. Check prior sensitivity and consider "
+            "a one-sided posterior upper limit" if options.estimator == "map" else
+            "Scatter is below typical predictive noise. Check the likelihood near zero"
+        )
+    return dict(noise_scale=noise, scatter_prior_mass_below_noise=mass)
 
 
 class Model:
@@ -290,7 +389,8 @@ class Model:
                 "Possible interpolation of exact detections. The likelihood can diverge at "
                 "zero scatter. Check measurement errors or use MAP with lognormal scatter"
             )
-        fit = _solve(joint, start, map_mode)
+        starts = []
+        fit = _solve(joint, start, map_mode, starts=starts)
         stats = {}
         warnings = []
         if check_zero and (half_cauchy or not map_mode) and joint.at_scatter_floor(fit):
@@ -357,7 +457,9 @@ class Model:
                 stats.setdefault(key, math.nan)
         for name in ("aic", "bic", "log_evidence", "neg2log_evidence"):
             stats.setdefault(name, math.nan)
-        return FitResult(self, model, joint, fit, stats, warnings)
+        result = FitResult(self, model, joint, fit, stats, warnings)
+        result.diagnostics.update(_mode_checks(joint, fit, map_mode, starts, warnings))
+        return result
 
 
 @dataclass
@@ -469,8 +571,6 @@ class FitResult:
         prior_ess = support.get("min_population_effective_samples")
         if prior_ess is not None and prior_ess < 0.1 * model.options.samples:
             warnings.append("Low population effective sample count. Check support and refit with more samples")
-        if problem.fit_scatter and self.intrinsic_scatter <= float(model.ym.median()):
-            warnings.append("Scatter is below typical measurement noise. Check prior sensitivity")
         self.diagnostics = dict(
             device=self.device,
             scatter_prior=(
@@ -499,16 +599,21 @@ class FitResult:
             min_effective_samples=ess,
             integration_samples=model.options.samples if model.grid else 0,
             **support,
+            **model.integration_diagnostics(self.predictions, warnings),
+            **_scatter_checks(problem, self.intrinsic_scatter, self.predictions, warnings),
             warnings=warnings,
         )
         self.cv = None
 
     def sensitivity(self, scenarios):
-        """Refit named prior, estimator or integration choices on the same observations."""
+        """Refit named prior, start, estimator or integration choices on the same observations."""
         m = self._engine
         rows = []
         for name, changes in scenarios.items():
             allowed = {
+                "initial",
+                "prefit",
+                "starts",
                 "priors",
                 "scatter_prior",
                 "scatter_median",
@@ -527,6 +632,9 @@ class FitResult:
                 raise ValueError(f"Unsupported sensitivity options: {set(changes) - allowed}")
             if changes.get("fixed_scatter") is not None and "scatter_prior" not in changes:
                 changes = dict(changes, scatter_prior=None)
+            if "initial" in changes:
+                free = [name for name in m.formula.params if name not in m.options.fixed]
+                changes = dict(changes, initial=_vector(changes["initial"], free))
             options = replace(m.options, statistics=False, **changes)
             result = self.model._fit(m.formula, m.data, options)
             rows.append(
@@ -536,6 +644,9 @@ class FitResult:
                     coefficients=result.coefficients,
                     intrinsic_scatter=result.intrinsic_scatter,
                     delta_scatter=result.intrinsic_scatter - self.intrinsic_scatter,
+                    joint_log_likelihood=result.joint_log_likelihood,
+                    noise_scale=result.diagnostics["noise_scale"],
+                    scatter_prior_mass_below_noise=result.diagnostics["scatter_prior_mass_below_noise"],
                     nll=result.stats["nll"],
                     warnings=result.diagnostics["warnings"],
                 )
@@ -559,14 +670,18 @@ class FitResult:
 
         return sample_posterior(self, draws, warmup=warmup, chains=chains, seed=seed, sampler=sampler)
 
-    def check_integration(self, *, samples=None, seeds=(42, 73)):
+    def check_integration(self, *, samples=None, seeds=(42, 73), integration="quadrature"):
         """Compare conditional scores for direct integration at the fitted parameters."""
         m = self._engine
+        if integration not in ("quadrature", "normal_grid"):
+            raise ValueError("Use integration='quadrature' or 'normal_grid' for integration checks")
+        if integration == "normal_grid":
+            seeds = (m.options.seed,)
         if samples is None:
             samples = 2 * m.options.samples
         rows = []
         for seed in seeds:
-            options = replace(m.options, samples=samples, seed=seed, integration="quadrature")
+            options = replace(m.options, samples=samples, seed=seed, integration=integration)
             engine = Regression(m.formula, m.data, options, training=m)
             joint, _, report = engine.evaluate(*self._args, report=True)
             alt = report["predictions"]
@@ -579,8 +694,12 @@ class FitResult:
                     max_abs_delta_nll=(alt.nll - self.predictions.nll).abs().max(),
                     max_abs_delta_mean=(alt.measured_mean - self.predictions.measured_mean)
                     .abs()
-                    .max(),
+                    .max(skipna=False),
+                    max_abs_delta_sd=(alt.measured_sd - self.predictions.measured_sd)
+                    .abs()
+                    .max(skipna=False),
                     min_effective_samples=report["min_effective_samples"],
+                    **engine.integration_diagnostics(alt, None),
                     **(dict(delta_joint_nll=-float(joint.detach().mean()) + self.joint_log_likelihood / m.n,
                             **engine.support_diagnostics(*self._args[2:]))
                        if engine.region is not None else {}),

@@ -75,7 +75,8 @@ fixed parameters. Intrinsic scatter is integrated separately from a
 split-normal response by completing the square on each side of the mode.
 
 For asymmetric predictors, simultaneous intervals, an asymmetric response
-with a bound, or direct nonlinear integration, the engine uses scrambled
+with a bound, or direct nonlinear integration with `integration="quadrature"`,
+the engine uses scrambled
 Sobol integration with common draws during optimization. It conditions
 the Gaussian proposal using the wider side of each asymmetric predictor
 bar, then reweights by the exact ratio of measurement kernels. Sequential
@@ -84,15 +85,104 @@ truncation probabilities. The population normalization uses the same
 sequence of constraints. This requires independent active contrasts.
 Gaussian rows retain analytic integration whenever possible.
 
-The default tangent mode diagnoses nonlinearity at the predictor posterior
-mean and one principal-axis standard deviation on each side. It reports
-the largest absolute difference from the tangent divided by predicted
-response SD. A value above 0.25 triggers a warning. This diagnostic can
-miss singularities. With direct quadrature, the original nonlinear function
-is evaluated on latent draws. Increase the sample count and vary the seed
-to assess integration error. A finite set of draws cannot certify well-defined
-moments of a function with a pole. Choose constraints and starting values
-so the equation has a valid domain. Review poor effective sample counts.
+### Diagnosing a nonlinear fit
+
+`fit.diagnostics["integration_method"]` describes how the equation was
+evaluated. The default tangent mode warns for a nonlinear relation in
+uncertain predictors. It checks the tangent at the predictor posterior mean
+and one principal-axis standard deviation on each side. The largest absolute
+deviation in units of predicted response SD is `max_tangent_error`.
+Values above 0.25 or nonfinite probes warrant particular attention. Even
+small local differences can miss distant response mass. For example, near
+the bottom of a parabola the tangent has zero slope, yet predictor noise
+changes the mean response. A numerical predictor integral can still use a
+tangent for the response. Such fits report `tangent+quadrature`.
+
+With direct quadrature the original function is evaluated at the latent
+nodes. Inspect the largest row changes in negative log likelihood, mean
+and SD with `fit.check_integration()`. A small average score change can
+hide a large error on one observation. Repeat the fit at higher resolution
+and with a different Sobol seed to check the effect on the fitted parameters.
+
+The predictor effective count describes the weights conditional on measured
+predictors. The `response_ess` column of the predictions measures how many
+nodes contribute to the score after also accounting for the observed
+response. For normalized predictor weights $w_j$ and conditional response
+densities or event probabilities $L_j$, the effective count is
+$(\sum_j w_j L_j)^2 / \sum_j (w_j L_j)^2$. The response weights are for
+diagnostics only. Forecasts still condition only on predictors.
+
+Zero marks rows without a numerical response integral, including predictions
+without an observed response. For mixtures the reported count is the smallest
+among components, even those with low probability. The fit reports the
+smallest applicable count in `min_response_effective_samples` and warns for
+rows below four (`low_response_rows`). The threshold is a heuristic.
+All sampled points can miss a narrow peak. These counts measure concentration
+of numerical weights and have a different meaning from posterior chain ESS.
+
+### Independent normal grid
+
+For one noisy predictor with symmetric measurement widths and unrestricted
+support, `integration="normal_grid"` gives an independent deterministic
+calculation. Additional exact predictors are allowed. At each Gaussian
+component the engine evaluates the nonlinear equation at equally spaced
+midpoints between −12 and +12 standard deviations of the conditional
+predictor distribution. The weights are proportional to the standard normal
+density there. The predictor marginal remains analytic. The conditional
+location and scale vary differentiably with model parameters. Affine
+equations retain their exact Gaussian calculation. For predictive simulation
+with this method, latent draws come from the continuous conditional Gaussian,
+so quantiles are independent of node spacing at fixed parameters.
+
+Use a power of two from 64 upward. The default 512 points have spacing
+0.046875 conditional SD. Doubling the count halves the spacing and leaves
+the range unchanged. The integration nodes are independent of the seed.
+Compare the scores at fixed parameters first, then refit at different
+resolutions with the same observations. The deterministic check returns
+one row regardless of the number of requested seeds.
+
+```python
+fixed = fit.check_integration(integration="normal_grid", samples=2048)
+comparison = fit.sensitivity({
+    "sobol": {"integration": "quadrature", "samples": 2048, "seed": 73},
+    "grid": {"integration": "normal_grid", "samples": 512},
+    "denser": {"integration": "normal_grid", "samples": 2048},
+})
+```
+
+In normal-grid scores `grid_tail_risk` flags rows where the omitted Gaussian
+tail probability times a bound on the response density or event probability
+exceeds one millionth of the computed score on the probability scale.
+`grid_tail_risk_rows` counts these flags. Compare flagged scores with an
+independent integral over a wider range. This bound concerns truncation
+alone. It cannot diagnose sub-grid peaks or justify finite moments.
+
+### Predictive moments near singularities
+
+For a positive predictor with nonzero density arbitrarily close to zero,
+the mean of $1/x$ diverges even if the fitted likelihood is stable. A
+nonnegative constraint still allows this divergence. A physically justified
+strictly positive lower limit can change that conclusion.
+
+`moment_risk` flags possible poles involving noisy inputs in denominators,
+negative or variable powers and tangent functions. It also flags numerical
+predictions with at least 32 nodes when one node contributes more than
+half of the resolved variance of the measured response signal.
+`moment_risk_rows` counts flagged observations. A compound denominator
+may be safe despite a warning, and a finite set of probes cannot establish
+existence of a mean or variance. Treat flagged means and SDs as finite-rule
+summaries. Verify the support and check predictive quantiles with
+`draws.predictive_interval(...)` when a posterior is available. Review
+whether the input model justifies the assumed support before adding a cut.
+
+For the simple cases `1/x`, `x**-1` and a nonzero numeric literal divided
+by `x`, AstraFit suppresses the divergent moments when a noisy predictor's
+Gaussian support or linear interval reaches zero. On such rows the true
+and measured means and measured SD are `NaN`. The measured-response
+likelihood remains available. A mean-based score or SD coverage requiring
+an undefined moment is also unavailable. Exact nonzero measurements retain
+their forecasts. For more complicated expressions, exclusions or callable
+domains the diagnostic is a warning only.
 
 ## Gaps and callable support
 

@@ -5,6 +5,9 @@
   const $ = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];
   const {rows, mass, trace, errors, checks, comparison} = fitExample;
+  const warningBox = $("#recorded-warnings");
+  warningBox.hidden = !fitExample.warnings.length;
+  warningBox.textContent = fitExample.warnings.join(" ");
   const panels = all(".stages > section");
   const nodes = all(".map .node");
   const columns = ["a", "b", "c", "d", "Scatter"];

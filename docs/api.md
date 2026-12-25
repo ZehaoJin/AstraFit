@@ -1,4 +1,4 @@
-# AstraFit 1.2 API guide
+# AstraFit 1.3 API guide
 
 All public objects are available from `import astrafit as af`.
 
@@ -117,7 +117,7 @@ options are supplied to `fit` directly.
 | `fixed_scatter`, `scatter_prior` | None | Known scatter or a prior (`"lognormal"`, `"half_cauchy"`, or `af.Prior`) |
 | `robust` | None | Contamination probability and width ratio |
 | `censoring` | None | Event labels or column name |
-| `integration` | `"tangent"` | Local linearization or direct `"quadrature"`. With exclude or domain, quadrature is selected automatically and explicit tangent is rejected |
+| `integration` | `"tangent"` | Local linearization, direct `"quadrature"` or deterministic `"normal_grid"` for one noisy predictor with symmetric errors and unrestricted support. With exclude or domain, quadrature is selected automatically and explicit tangent is rejected |
 | `samples`, `seed` | 512, 42 | Sobol sample count (power of two) and scrambling seed |
 | `statistics` | True | Fit auxiliary models for comparison criteria |
 | `cv` | None | Number of folds or explicit fold labels |
@@ -178,7 +178,9 @@ for what the timings include.
   population before truncation. `latent_means` and `latent_sd` describe each
   row conditional on predictor measurements alone.
 - `predictions` includes `true_mean`, `measured_mean`, `measured_sd`,
-  `observed`, `nll` and `tangent_error`. `predict(new_data, errors=...)`
+  `observed`, `nll`, `tangent_error`, `response_ess` and `moment_risk`.
+  A zero response count means the check did not apply. Inspect low positive
+  counts, possible divergent moments and any `grid_tail_risk` flag. `predict(new_data, errors=...)`
   accepts new rows with or without the response. Resupply errors and
   correlations for the new data. Entirely exact training columns must
   stay exact. Set `return_latent=True` to obtain the full prediction report.
@@ -323,17 +325,30 @@ Set `starts=3` for additional seeded optimizer starts, including auxiliary
 fits. The solver prefers converged starts and minimizes the same objective
 among them. Extra starts cannot guarantee a global optimum. Review
 `diagnostics["message"]` and compare parameter values under different seeds.
+Inspect `start_solutions`, `start_disagreement` and `sign_aliases` before
+trusting one optimum. A chain can stay near a single sign even when there
+is another equally plausible solution. Review `noise_scale` and
+`scatter_prior_mass_below_noise` when scatter is hard to resolve.
+
+For nonlinear equations, check `integration_method`, `low_response_rows`,
+`grid_tail_risk_rows` and `moment_risk_rows`. A stable log likelihood alone
+cannot establish that a predictive mean or variance exists. Use a justified
+physical restriction or report quantiles when moments are questionable.
 
 - `result.plot_residuals()` plots in-sample residuals in measured SD units.
 - `result.check_integration(samples=1024, seeds=(42, 73))` compares direct
   integration with the original conditional predictions at fixed parameters.
+  For one unrestricted noisy predictor and symmetric predictor errors,
+  use `result.check_integration(integration="normal_grid", samples=2048)`
+  to compare with a deterministic Gaussian grid. Use powers of two from 64.
   Inspect mean and worst-row changes. Zero samples indicates an analytic
   calculation. Use `sensitivity` to compare refits with different grids.
 - `result.bootstrap(500, seed=42)` and `result.sample_posterior(1000, warmup=500, chains=4, seed=42)`
   return `af.Draws`. Review `diagnostics` before interpreting `intervals()`
   or `predictive_interval(new, errors=...)`. Posterior sampling accepts
   `sampler="blocked"` (default), `"mixed"` or `"random_walk"`.
-  See the [sampling guide](sampling.md).
+  `draws.scatter_upper_limit(level=0.95)` reports a posterior quantile for
+  intrinsic scatter. See the [sampling guide](sampling.md).
 
 ## Observational extensions
 

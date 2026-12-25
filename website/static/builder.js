@@ -295,6 +295,8 @@ function addIntervals(lines,seed,response,free,measurements){
   if(posterior)lines.push('if draws.diagnostics["converged"]:');
   const pad=posterior?"    ":"";
   lines.push(pad+"print(draws.intervals(level="+level+"))");
+  if(posterior&&!val("fixedScatter"))
+    lines.push(pad+'print("One-sided scatter upper limit", draws.scatter_upper_limit(level='+level+'))');
   const kind=val("intervalKind");
   if(kind){
     const omit=[response,val("censoring"),val("cv")==="column"&&val("cvColumn")].filter(Boolean).map(quote);
@@ -412,6 +414,9 @@ function buildScript(){
   if(!val("path"))throw Error("Enter a CSV path in Fit options.");
   // Keep calibrated column order stable when the same equation is rearranged.
   const noisy=predictors.filter(n=>rows.get(n).err!=="none").sort();
+  const normalGrid=noisy.length===1&&rows.get(noisy[0]).err==="symmetric"&&!constraints.length&&!gaps&&!domain;
+  if(val("integration")==="normal_grid"&&!normalGrid)
+    throw Error("Normal grid requires one noisy predictor with symmetric errors and no predictor limits, gaps or domain. Choose quadrature for this setup.");
   const mixture=val("population")==="mixture";
   const population=mixture?mixtureCode(noisy):null;
   const cols=[];
@@ -485,6 +490,7 @@ function buildScript(){
   option("integration",val("integration"),gaps||domain?"quadrature":defaults.integration);
   const samples=withFeedback("sampleError",()=>{
     const n=count(val("samples")==="custom"?"sampleCount":"samples","Sample count",2);
+    if(val("integration")==="normal_grid"&&n<64)throw Error("Use at least 64 points for the normal grid.");
     if(2**Math.round(Math.log2(n))!==n)throw Error("Sample count must be a power of two, such as 4096.");
     return n;
   });
@@ -514,7 +520,10 @@ function buildScript(){
   else lines.push('for warning in result.diagnostics["warnings"]:', '    print("AstraFit:", warning)');
   if(el("latent").checked)lines.push("print(result.latent_means, result.latent_sd)");
   if(cv)lines.push("print(result.cv.metrics)");
-  if(el("checkIntegration").checked)lines.push("print(result.check_integration())");
+  if(el("checkIntegration").checked){
+    lines.push("print(result.check_integration())");
+    if(normalGrid)lines.push('print(result.check_integration(integration="normal_grid", samples='+Math.max(2048,2*samples)+'))');
+  }
   if(prior&&el("sensitivity").checked){
     lines.push("","# Same prior median, different shapes. Inspect convergence and warnings.",
       "print(result.sensitivity({",
@@ -551,7 +560,7 @@ function highlight(code){
 // Never put a custom expression, file path or column name in the fragment.
 function guideReturnLink(){
   if(["column","custom"].includes(val("cv"))||val("samples")==="custom")return "";
-  if(el("integration").disabled)return ""; // Active gaps and domain rules require the Builder.
+  if(el("integration").disabled||val("integration")==="normal_grid")return ""; // Active gaps and domain rules require the Builder.
   if(selectedNames().some(n=>rows.get(n).err!=="none"&&rows.get(n).widthSource!=="default"))return "";
   const rho=measurementPairs.guideRho();
   if(rho===null)return "";

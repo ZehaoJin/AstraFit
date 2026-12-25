@@ -288,6 +288,7 @@ set({sampler:"random_walk"});
 assert.match(script(),/sampler="random_walk"/);
 invalid("sampler","unsupported");
 set({sampler:"blocked"});
+assert.match(script(),/draws.scatter_upper_limit\(level=/);
 assert.match(script(),/if draws.diagnostics\["converged"\]:\s+print\(draws.intervals/);
 invalid("level","1");invalid("draws","7");invalid("warmup","-1");invalid("chains","1");
 set({draws:"8",warmup:"0",chains:"2",level:".9",seed:"0"});
@@ -310,6 +311,18 @@ run("init()");
 assert.equal(script(),scripts[0]);
 openBuilder("#fit-options");
 assert.equal(script(),scripts[0]);
+const normal=openBuilder("#guided?curve=curve&x=symmetric&y=symmetric&limit=none&censored=no&task=fit");
+el("integration").value="normal_grid";
+el("checkIntegration").checked=true;
+normal("update()");
+assert.match(script(),/integration="normal_grid"/);
+assert.ok(script().includes('result.check_integration(integration="normal_grid", samples='));
+el("samples").value="32";
+normal("update()");
+assert.ok(el("copy").disabled);
+el("samples").value="512";
+normal("rows.get('x').err='asymmetric';generate()");
+assert.ok(el("copy").disabled);
 const guided="#guided?curve=curve&x=split&y=symmetric&limit=fraction&censored=yes&task=compare";
 openBuilder(guided);
 assert.equal(el("template").value,"guided");
@@ -541,7 +554,10 @@ el("reset").onclick();
 assert.equal(el("coefficient-options").open,true);
 assert.equal(el("optimizer").open,true);
 assert.equal(el("observation-options").open,true);
-assert.doesNotMatch(customCode,/integration=|scatter_prior=/);
+// The guide omits default fit options, even though separate accuracy checks
+// intentionally request another integration method.
+assert.doesNotMatch(customCode.split("\n)\n")[0],/integration=|scatter_prior=/);
+assert.ok(customCode.includes('result.check_integration(integration="normal_grid"'));
 for(const part of ['population="diagonal"','cv=3,','device="cuda"',
   "starts=3,","max_iter=750,","samples=2048,","seed=0,","scatter_median=0.08,","scatter_log_sd=1.5,",
   "robust=(0.02, 6)",'bounds={"a": (-1, 2)}','initial={"a": 1.3}','priors={"a": (0.75, 0.8)}',

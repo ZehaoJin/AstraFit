@@ -122,7 +122,7 @@
             <code id="csvHeader"></code>
           </div>
           <label>Estimator<select id="estimator"><option value="map">MAP</option><option value="ml">Maximum likelihood</option></select></label>
-          <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
+          <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="normal_grid">Normal grid · 1 noisy predictor</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
           <label>Predictor population<select id="population"><option value="full">Full covariance</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed Gaussian mixture</option></select><small>Describes the true predictors. Set instrument correlations under <a href="#measurement-errors">measurement errors</a>.</small></label>
           <label>Cross-validation<select id="cv">
             <option value="">Off</option><option value="3">3 folds</option><option value="5">5 folds</option><option value="10">10 folds</option>
@@ -162,7 +162,7 @@
             <label><input type="checkbox" id="prefit" checked>Least-squares prefit</label>
             <label><input type="checkbox" id="statistics" checked>Compute model scores</label>
           </div>
-          <p class="note">Tangent fits can still use quadrature for asymmetric errors and constraints. The seed applies to integration, optimizer starts and interval simulations. Shuffled cross-validation uses its own default seed.</p>
+          <p class="note">For curves with one noisy predictor, symmetric predictor errors and no physical cuts, try the normal grid with at least 64 points. A tangent can miss curvature. Check the largest row error, even when the average looks small. The seed applies to integration, optimizer starts and interval simulations. Shuffled cross-validation uses its own default seed.</p>
         </details>
         <details id="observation-options" data-search="robust outliers censoring upper lower limits">
           <summary>Outliers &amp; response limits</summary>
@@ -183,8 +183,9 @@
           <label id="logSDLabel">SD of log scatter<input id="scatterLogSD" inputmode="decimal" value="1"></label>
         </div>
         <p class="note" id="scatterHelp" aria-live="polite"></p>
+        <p class="note">When measurement noise dominates, compare priors in your response units. For posterior draws the script reports a one-sided upper limit alongside the interval.</p>
         <div class="checks" id="priorChecks">
-          <label class="full"><input type="checkbox" id="sensitivity">Compare scatter priors at the same median</label>
+          <label class="full"><input type="checkbox" id="sensitivity">Compare fitted modes under different scatter priors at the same median</label>
         </div>
       </section>
       <section id="intervals" data-search="bootstrap posterior MCMC sample_posterior credible predictive intervals diagnostics blocked sampler intrinsic scatter">

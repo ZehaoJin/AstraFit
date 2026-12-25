@@ -101,6 +101,9 @@ def save(path, result):
         boundary=bool(info["boundary"]),
         logdet=_number(info["logdet"]),
         warnings=info["warnings"],
+        start_solutions=info["start_solutions"],
+        start_disagreement=info["start_disagreement"],
+        sign_aliases=info["sign_aliases"],
     )
     text = _json(dict(payload=payload, checksum=_digest(payload)))
     with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
@@ -124,6 +127,11 @@ def restore(path, spec, prepared):
                 state[name] = np.asarray(state[name], dtype=float).reshape(size, size)
         stats = {k: math.nan if v is None else float(v) for k, v in state.pop("stats")}
         warnings = state.pop("warnings")
+        modes = dict(
+            start_solutions=state.pop("start_solutions", []),
+            start_disagreement=state.pop("start_disagreement", None),
+            sign_aliases=state.pop("sign_aliases", []),
+        )
         if state["logdet"] is None:
             state["logdet"] = math.nan
         fit = Solution(z=z, args=problem.decode(z)[0], success=True, **state)
@@ -131,6 +139,7 @@ def restore(path, spec, prepared):
         if not math.isclose(-result.joint_log_likelihood, fit.nll, abs_tol=1e-8, rel_tol=1e-10):
             raise ValueError("joint likelihood mismatch")
         result.diagnostics["warnings"] = list(warnings)
+        result.diagnostics.update(modes)
         return result
     except (TypeError, KeyError, ValueError, RuntimeError, OverflowError) as exc:
         raise ValueError(f"Invalid checkpoint {path}. Use resume=False to refit. {exc}") from exc

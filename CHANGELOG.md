@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0
+
+- Add deterministic `integration="normal_grid"` for unrestricted curves
+  with one noisy predictor and symmetric predictor errors. Flag low
+  response-weight counts, possible tail loss and unstable moments.
+- Warn about nonlinear tangents. Check fixed-parameter log likelihoods,
+  predictions and dispersions across integration settings.
+- Check for conflicting starts and separated sign solutions. Report the
+  noise scale and a posterior upper limit for scatter. The default
+  lognormal scatter prior is unchanged.
+- Extend the Fit Builder with numerical checks and upper limits.
+
 ## 1.2.3
 
 - Check the likelihood near zero intrinsic scatter for both direct ML fits

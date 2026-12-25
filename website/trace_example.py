@@ -72,7 +72,8 @@ def main():
     assert not fits.failures and not fits.cv_failures
     fit = fits["exponential"]
     tangent = af.fit(equation, data, statistics=False, **options)
-    assert fit.converged and tangent.converged and not fit.diagnostics["warnings"]
+    assert fit.converged and tangent.converged
+    assert fit.diagnostics["coefficient_rank"] == 4 and not fit.diagnostics["boundary"]
     assert fit._engine.formula.params == ("a", "b", "c", "d")
     assert len(data) == 240 and fit.diagnostics["integration_samples"] == 512
     rows = {
@@ -89,6 +90,7 @@ def main():
     }
     record = dict(
         version=af.__version__,
+        warnings=fit.diagnostics["warnings"],
         rows={k: np.round(v, 8).tolist() for k, v in rows.items()},
         mass=latent_histograms(fit),
         trace=trace_solution(fit),

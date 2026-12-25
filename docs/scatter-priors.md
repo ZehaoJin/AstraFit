@@ -8,6 +8,35 @@ sensitivity check. Retain the existing lognormal as the compatibility
 default across all designs. The alternatives increased estimation error in
 some small samples and noisy-predictor designs.
 
+## When the data only give an upper limit
+
+Measurement uncertainty in x propagates to the response. Good predictions
+can coexist with a poorly determined intrinsic scatter. Inspect
+`fit.diagnostics["noise_scale"]` and the prior mass below that scale.
+Run the same fit with physically plausible alternatives. The
+`sensitivity` table compares fitted modes. To compare credible intervals,
+sample each posterior separately and check its diagnostics.
+
+```python
+import astrafit as af
+
+for prior in ("lognormal", "half_cauchy"):
+    fit = af.fit("a*x+b", data, scatter_prior=prior, scatter_median=0.4)
+    print(prior, fit.diagnostics["warnings"])
+    if fit.converged:
+        draws = fit.sample_posterior(draws=1000, warmup=1000, chains=4)
+        if draws.diagnostics["converged"]:
+            print(draws.intervals().loc["intrinsic_scatter"])
+            print("95% upper limit", draws.scatter_upper_limit(level=0.95))
+```
+
+Use the same response units for the scatter and its prior scale. A change
+from y to 100 y multiplies scatter scales and additive coefficient scales
+by 100. Shifting x in a line changes the intercept and can induce prior
+correlation between slope and intercept. Specify the scientific prior in
+a fixed, meaningful coordinate system. A continuous positive prior has a
+positive lower quantile even if a zero-scatter model is plausible.
+
 ## Why the original estimate is high
 
 In the 40-row experiment, adding true scatter 0.02 to measurement SD 0.10

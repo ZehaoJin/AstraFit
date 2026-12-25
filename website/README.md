@@ -41,7 +41,9 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 
 The generated `af.fit()` call omits settings that match AstraFit’s defaults. It keeps explicit coefficient names and `strict_names=True`. The notebook example includes `integration="quadrature"` because AstraFit normally uses the tangent method. If you specify gaps or a domain rule, AstraFit selects quadrature automatically.
 
-AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.2.3 to use all builder options. Install the plot extra for residual plots.
+AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.3.0 to use all builder options. Install the plot extra for residual plots.
+
+For a curve with one uncertain predictor, choose **Normal grid** when its errors are symmetric and there are no predictor cuts. Under **Check integration**, eligible fits compare both Sobol quadrature and a deterministic normal grid. Inspect worst-row changes and the reported effective counts. A pole can invalidate means even if the log likelihood looks stable.
 
 For a MAP fit select **Joint posterior** under **Uncertainty intervals**. The default blocked sampler adds a separate step for free intrinsic scatter. For historical chains choose **Mixed** (v1.2.1) or **Random walk** (earlier versions). Review the printed diagnostics before using any intervals.
 

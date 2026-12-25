@@ -154,12 +154,13 @@ API = {
         "likelihood", "Check numerical accuracy at the fitted parameters.",
         "With `samples=None`, the check doubles the configured sample count. It requests "
         "direct quadrature with each seed and reports changes in mean NLL, worst-row NLL "
-        "and measured means. Analytic calculations report zero points. Restricted regions "
+        "and measured means and SDs. Use `integration=\'normal_grid\'` for an independent "
+        "deterministic comparison on suitable curves. Analytic calculations report zero points. Restricted regions "
         "add joint likelihood and support checks. To see whether estimates move, use `sensitivity`.",
     ),
     "FitResult.sensitivity": (
         "results", "Refit the same data under named alternatives.",
-        "Map each scenario name to overrides of `priors`, `scatter_prior`, `scatter_median`, "
+        "Map each scenario name to overrides of `initial`, `prefit`, `starts`, `priors`, `scatter_prior`, `scatter_median`, "
         "`scatter_log_sd`, `fixed_scatter`, `reference`, `eta`, `estimator`, `population`, "
         "`integration`, `samples`, `seed` or `robust`. Fixing scatter clears an inherited "
         "scatter prior. Each refit skips auxiliary scores. Compare convergence, coefficients, "
@@ -202,6 +203,11 @@ API = {
         "Choose a level strictly between zero and one. The result gives lower, median and "
         "upper values for equal-tail posterior credible intervals or percentile bootstrap "
         "intervals. Fixed quantities have identical endpoints.",
+    ),
+    "Draws.scatter_upper_limit": (
+        "intervals", "Report a one-sided posterior upper limit on intrinsic scatter.",
+        "Choose a probability strictly between zero and one. Check convergence and prior "
+        "sensitivity first. A positive lower quantile alone does not prove a detection.",
     ),
     "Draws.plot": (
         "intervals", "Inspect mixing or the distribution of refits.",
@@ -474,7 +480,8 @@ OUTPUTS = {
             "`weak_direction` for dependent effects. Integration checks include `affine`, "
             "`max_tangent_error`, `integration_samples` and `min_effective_samples`. Gaps "
             "or a domain can add `support_strata`, `min_log_allowed_mass` and "
-            "`min_population_effective_samples`.",
+            "`min_population_effective_samples`. Check `low_response_rows`, `moment_risk_rows`, "
+            "`grid_tail_risk_rows`, `noise_scale`, `sign_aliases` and `start_disagreement`.",
         ),
         (
             "compare", "cv",
