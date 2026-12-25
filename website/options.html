@@ -1,0 +1,56 @@
+<main class="inside catalog">
+  <div class="intro">
+    <div>
+      <h1>Options &amp; defaults</h1>
+      <p>Look up any fit argument, Python method or returned field. Expand an entry for its rules and usage.</p>
+    </div>
+  </div>
+  <details id="compare-defaults" class="default-comparison">
+    <summary>Compare Python defaults, the walkthrough and the fit builder</summary>
+    <p>With just an equation and data, <code>af.fit</code> estimates a MAP solution on CPU. The fit includes free scatter, a full Gaussian population for noisy predictors, a least-squares prefit and comparison statistics. The example and builder keep these choices.</p>
+    <table>
+      <thead><tr><th>Setting</th><th>Python defaults</th><th>Worked fit</th><th>Builder preset</th></tr></thead>
+      <tbody>
+        <tr><th><a href="#fit-parameters">Coefficients</a></th><td>Infer by name</td><td>Infer by name</td><td>Declare a, b, c, d</td></tr>
+        <tr><th><a href="#fit-strict-names">Strict names</a></th><td>Off</td><td>Off</td><td>On</td></tr>
+        <tr><th><a href="#fit-constraints">True predictors</a></th><td>Unrestricted</td><td>0 ≤ x₃ ≤ 1</td><td>0 ≤ x₃ ≤ 1</td></tr>
+        <tr><th><a href="#fit-bounds">Coefficient bounds</a></th><td>Unrestricted</td><td>c ≥ 0</td><td>c ≥ 0</td></tr>
+        <tr><th><a href="#fit-integration">Integration</a></th><td>Tangent unless a gap or domain is supplied</td><td>Quadrature</td><td>Quadrature</td></tr>
+        <tr><th><a href="#fit-scatter-prior">Free scatter prior</a></th><td>Implicit lognormal</td><td>Implicit lognormal</td><td>Explicit lognormal</td></tr>
+      </tbody>
+    </table>
+    <p>The worked fit uses the call in <a href="flow.html#equation">Equation</a>. Selecting the notebook preset in the <a href="index.html">fit builder</a> generates the settings in the final column. Cross-validation in the comparison step is a separate request.</p>
+  </details>
+  <div class="catalog-layout">
+    <div class="filter-panel">
+      <div class="stage-filter" role="navigation" aria-label="Filter by fit stage">
+        <strong>Fit stage</strong>
+        <a id="stage-all" href="#stage-all" data-filter="all">All stages<span></span></a>
+        {{filters}}
+      </div>
+      <label class="mobile-filter">Fit stage<select id="select-stage"></select></label>
+      <div class="defaults-note">
+        <strong>Reading the defaults</strong>
+        <p>The table shows what Python uses when you omit an argument. For example, <code>scatter_prior=None</code> selects a lognormal prior for free scatter under MAP.</p>
+        <p>The <a href="decisions.html#builder-defaults">builder preset</a> explicitly requests quadrature. Python normally starts with tangent integration.</p>
+      </div>
+    </div>
+    <div class="entry-list">
+      <div class="catalog-controls">
+        <label class="find-option">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+          <input id="find-option" type="search" autocomplete="off" placeholder="Search options and methods" aria-label="Search options and features">
+        </label>
+        <div class="kind-controls" role="group" aria-label="Filter by type">
+          <button type="button" data-type="all" aria-pressed="true">All</button>
+          <button type="button" data-type="fit" aria-pressed="false">Fit arguments</button>
+          <button type="button" data-type="api" aria-pressed="false">Python API</button>
+          <button type="button" data-type="fields" aria-pressed="false">Attributes</button>
+          <span id="match-count" role="status"></span>
+        </div>
+      </div>
+      <div id="no-entries" hidden>No matches with these filters. <button type="button" id="clear-filter">Clear filters</button></div>
+      {{entries}}
+    </div>
+  </div>
+</main>

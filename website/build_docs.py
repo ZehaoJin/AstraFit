@@ -1,10 +1,13 @@
 """Build AstraFit's static pages and offline search index with Pandoc."""
 
+import ast
+from functools import cache
 from pathlib import Path, PurePosixPath
 import json, os, posixpath, re, shutil, subprocess, tomllib
 from urllib.parse import unquote, urlsplit
 from html import escape
 from bs4 import BeautifulSoup
+from catalog import build_catalog
 
 here = Path(__file__).resolve().parent
 lib = here.parent
@@ -12,8 +15,13 @@ version = tomllib.loads((lib / "pyproject.toml").read_text(encoding="utf8"))["pr
 out = here / "dist"
 out.mkdir(exist_ok=True)
 (out / "examples").mkdir(exist_ok=True)
-for name in ["style.css", "builder.js", "formula.js", "mixture.js", "docs.js"]:
+for name in ["style.css", "builder.js", "formula.js", "mixture.js", "error-widths.js", "error-pairs.js", "docs.js",
+             "flow.css", "flow.js", "fit-example.js", "inside.css", "options.js",
+             "decisions.js", "routes.js", "learn.css", "learn.js", "settings.js", "lesson-data.js",
+             "guide-config.js", "experiments.js", "lessons.js", "measurement.js",
+             "inference.js", "results.js", "limits.js", "limits.css", "topic-examples.js", "measurement.css"]:
     shutil.copyfile(here / "static" / name, out / name)
+shutil.copyfile(here / "record_lesson.py", out / "examples" / "record_lesson.py")
 for name in [
     "synthetic_data.csv",
     "getting_started.ipynb",
@@ -29,7 +37,7 @@ shutil.copyfile(lib / "docs/assets/astrafit.svg", out / "astrafit.svg")
 pandoc = os.environ.get("PANDOC", "pandoc")
 header = """<header><nav>
 <a class="brand" href="guide.html"><img src="astrafit.svg" width="44" height="36" alt="">AstraFit <span>{{version}}</span></a>
-<div class="tabs"><a href="guide.html">Guide</a><a href="index.html">Fit builder</a><a href="api.html">API reference</a><a href="method.html">Method</a></div>
+<div class="tabs"><a href="flow.html">Interactive guide</a><a href="index.html">Fit builder</a><a href="guide.html">Docs</a><a href="api.html">API reference</a><a href="method.html">Method</a></div>
 <button class="search-open" type="button" aria-label="Search documentation" aria-haspopup="dialog" aria-controls="search-dialog" aria-keyshortcuts="/ Control+k Meta+k">
 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
 <span>Search docs</span><kbd>/</kbd></button>
@@ -53,7 +61,7 @@ search_index = []
 def index_page(doc, slug, page):
     """Keep a link per section, including standalone collapsible sections."""
     if slug == "index":
-        for tag in doc.select("section[id], #output, details[id]"):
+        for tag in doc.select("section[id], #measurement-errors, #physical-support, #output, details[id]"):
             heading = tag.select_one("h2, .codehead > div, summary")
             name = heading.get_text(" ", strip=True)
             if tag.get("id") == "output":
@@ -111,18 +119,135 @@ def add_copy_buttons(doc):
         pre["tabindex"] = "0"
 
 
+@cache
+def module_source(module):
+    """Read package code as text. Building the docs does not import AstraFit."""
+    if not module.isidentifier():
+        raise ValueError(module)
+    code = (lib / "astrafit" / (module + ".py")).read_text(encoding="utf8")
+    return ast.parse(code), code.splitlines()
+
+
+def build_flow():
+    doc = BeautifulSoup((here / "flow.html").read_text(encoding="utf8"), "html.parser")
+    for section in doc.select(".stages > section"):
+        refs = section["data-source"].split()
+        del section["data-source"]
+        node = doc.select_one(f'.map a[href="#{section["id"]}"]')
+        text = " ".join([node.get_text(" ", strip=True), *section.stripped_strings, *refs])
+        search_index.append(dict(page=inside["flow"], title=section.h2.get_text(strip=True),
+                                 url="flow.html#" + section["id"], text=" ".join(text.split())))
+        source = doc.new_tag("details", attrs={"class": "implementation"})
+        title = doc.new_tag("summary")
+        title.string = "Read the Python source"
+        source.append(title)
+        for ref in refs:
+            module, *parts = ref.split(".")
+            node, lines = module_source(module)
+            for part in parts:
+                node = next((n for n in node.body if getattr(n, "name", "") == part), None)
+                if node is None:
+                    raise ValueError(f"Missing walkthrough function: {ref}")
+            first = min([node.lineno] + [d.lineno for d in node.decorator_list])
+            excerpt = "\n".join(lines[first - 1:node.end_lineno])
+            listing = BeautifulSoup(
+                f'<details><summary>{module}.py · {".".join(parts)}() '
+                f'<small>L{first}–{node.end_lineno}</small></summary>'
+                f'<pre class="python"><code>{escape(excerpt)}</code></pre></details>',
+                "html.parser",
+            )
+            source.append(listing.details)
+        related = doc.new_tag("a", href="options.html#stage-" + section["id"],
+                              attrs={"class": "stage-options"})
+        related.string = "Explore options and defaults for this step →"
+        section.append(related)
+        section.append(source)
+    add_copy_buttons(doc)
+    return doc
+
+
+inside = {"flow": "Code walkthrough", "options": "Options & defaults", "decisions": "Automatic decisions"}
+
+
+def build_inside(slug):
+    if slug == "flow":
+        doc = build_flow()
+    elif slug == "options":
+        filters, entries = build_catalog(module_source, search_index)
+        text = (here / "options.html").read_text(encoding="utf8")
+        doc = BeautifulSoup(text.replace("{{filters}}", filters).replace("{{entries}}", entries),
+                            "html.parser")
+        add_copy_buttons(doc)
+    else:
+        doc = BeautifulSoup((here / "decisions.html").read_text(encoding="utf8"), "html.parser")
+        for tag in doc.select("#routing, .rules > details"):
+            heading = tag.summary.get_text(strip=True) if tag.summary else "Automatic decisions"
+            search_index.append(dict(page=inside[slug], title=heading,
+                                     url="decisions.html#" + tag["id"],
+                                     text=" ".join(tag.stripped_strings)))
+    menu = doc.new_tag("div", attrs={"class": "inside-menu", "role": "navigation",
+                                     "aria-label": "Technical reference"})
+    for page, name in inside.items():
+        link = doc.new_tag("a", href="flow.html#measurements" if page == "flow" else page + ".html")
+        link.string = name
+        if slug == page:
+            link["aria-current"] = "page"
+        menu.append(link)
+    doc.select_one(".intro").insert_after(menu)
+    back = doc.new_tag("a", href="flow.html", attrs={"class": "guide-back"})
+    back.string = "← Interactive guide"
+    doc.select_one(".intro").insert_before(back)
+    if slug == "flow":
+        lesson = BeautifulSoup((here / "learn.html").read_text(encoding="utf8"), "html.parser")
+        for topic in lesson.select("#guide-lessons section"):
+            topic["class"] = "guide-page"
+            topic["hidden"] = ""
+            topic.h1["tabindex"] = "-1"
+            title = topic.h1.get_text(strip=True)
+            keys = [topic.parent["data-chapter"], topic["data-short"], topic.get("data-search", ""),
+                    topic.get("data-fields", ""), *topic.stripped_strings]
+            search_index.append(dict(page=titles["flow"], title=title,
+                                     url="flow.html#" + topic["id"], text=" ".join(keys)))
+            detail = lesson.new_tag("div", attrs={"class": "deeper"})
+            heading = lesson.new_tag("h2")
+            heading.string = "AstraFit implementation"
+            detail.append(heading)
+            for block in topic.select(":scope > .technical, :scope > .explain"):
+                detail.append(block.extract())
+            trace, rule = topic["data-trace"], topic["data-rule"]
+            assert doc.select_one(f".stages > #{trace}")
+            links = lesson.new_tag("div", attrs={"class": "further"})
+            for href, label in [(f"options.html#stage-{trace}", "Options & defaults"),
+                                (f"decisions.html#{rule}", "Automatic decisions"),
+                                ("#" + trace, "Walk through the code")]:
+                link = lesson.new_tag("a", href=href)
+                link.string = label
+                links.append(link)
+            detail.append(links)
+            replay = topic.select_one(".reproduce")
+            if replay:
+                replay.insert_before(detail)
+            else:
+                topic.append(detail)
+        return str(lesson) + str(doc)
+    return str(doc)
+
+
 sources = {"README.md": "guide"}
 for path in sorted((lib / "docs").glob("*.md")):
     sources[path.relative_to(lib).as_posix()] = path.stem
 if (lib / "CHANGELOG.md").is_file():
     sources["CHANGELOG.md"] = "changelog"
-assert len(set(sources.values())) == len(sources) and "index" not in sources.values()
+assert len(set(sources.values())) == len(sources) and not {"index", *inside}.intersection(sources.values())
 
 titles = {
     "guide": "User guide",
     "api": "API reference",
     "method": "Statistical method",
     "index": "Fit builder",
+    "flow": "Interactive guide",
+    "options": inside["options"],
+    "decisions": inside["decisions"],
     "changelog": "Changelog",
 }
 for source, slug in sources.items():
@@ -142,6 +267,8 @@ def resolve_links(doc, source):
             local = sources[path] + ".html"
         elif path in ("index.html", "website/dist/index.html", "website", "website/README.md"):
             local = "index.html"
+        elif path == "flow.html":
+            local = path
         elif path == "benchmarks" and "docs/validation.md" in sources:
             local = "validation.html"
         elif path == "docs":
@@ -194,9 +321,26 @@ def rewrite_notebook_links(path):
     path.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
 
 
-for source, slug in [*sources.items(), (None, "index")]:
+for source, slug in [*sources.items(), (None, "index"), *((None, slug) for slug in inside)]:
     title = titles[slug]
-    if slug == "index":
+    extra = ""
+    if slug in inside:
+        body = build_inside(slug)
+        extra = '<link rel="stylesheet" href="inside.css">'
+        if slug == "flow":
+            extra += '<link rel="stylesheet" href="flow.css"><script defer src="fit-example.js"></script>'
+            extra += ('<link rel="stylesheet" href="learn.css"><script defer src="lesson-data.js"></script>'
+                      '<script defer src="guide-config.js"></script><script defer src="settings.js"></script>'
+                      '<script defer src="experiments.js"></script><script defer src="lessons.js"></script>'
+                      '<script defer src="measurement.js"></script><script defer src="inference.js"></script>'
+                      '<script defer src="results.js"></script>'
+                      '<link rel="stylesheet" href="measurement.css"><link rel="stylesheet" href="limits.css">'
+                      '<script defer src="limits.js"></script><script defer src="topic-examples.js"></script>'
+                      '<script defer src="learn.js"></script>')
+        elif slug == "decisions":
+            extra += '<script defer src="routes.js"></script>'
+        extra += f'<script defer src="{slug}.js"></script>'
+    elif slug == "index":
         body = (here / "builder.html").read_text(encoding="utf8")
         index_page(BeautifulSoup(body, "html.parser"), slug, title)
     else:
@@ -209,7 +353,8 @@ for source, slug in [*sources.items(), (None, "index")]:
                 "", md, flags=re.M,
             )
             md = re.sub(r"^### Contents\s+.*?(?=^## )", "", md, flags=re.M | re.S)
-            md = "# User guide\n\n[Open the fit builder](index.html)\n\n" + md
+            md = ("# User guide\n\n[Open the fit builder](index.html) · "
+                  "[Start the interactive guide](flow.html)\n\n" + md)
             md = md.replace("[Back to contents](#contents)", "")
             md = md.replace("GitHub’s **Cite this repository** button uses the metadata in", "See")
             md = md.replace(
@@ -263,14 +408,14 @@ for source, slug in [*sources.items(), (None, "index")]:
         if topics:
             links += '<a href="#more-guides">More guides</a>'
         body = f'<main class="docs"><aside><strong>On this page</strong>{links}</aside><article>{doc}{related}</article></main>'
-    top = header.replace(
-        f'href="{slug}.html">{("Guide" if slug=="guide" else "Method" if slug=="method" else title)}<',
-        f'aria-current="page" href="{slug}.html">{("Guide" if slug=="guide" else "Method" if slug=="method" else title)}<',
-    )
+    active = "flow" if slug in inside else slug
+    tab_name = {"guide": "Docs", "method": "Method"}.get(active, titles[active])
+    top = header.replace(f'href="{active}.html">{tab_name}<',
+                         f'aria-current="page" href="{active}.html">{tab_name}<')
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(title)} · AstraFit</title><link rel="icon" href="astrafit.svg"><link rel="stylesheet" href="style.css">
-<script defer src="search-index.js"></script><script defer src="docs.js"></script>
+<script defer src="search-index.js"></script><script defer src="docs.js"></script>{extra}
 </head><body>{top}{body}</body></html>"""
     (out / (slug + ".html")).write_text(page, encoding="utf8", newline="\n")
     print(slug, len(page))

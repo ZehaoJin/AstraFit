@@ -4,15 +4,16 @@
 
 All three controls intersect. Give limits in the same units as the data.
 Use `bounds` separately to constrain fitted coefficients.
+In the Fit Builder, go to **Limits, Gaps & Physical Domain** and check the box
+beside each rule you want to apply. Unchecked rules keep their entries visible.
 
 | Physical rule | Python | [Fit builder](../website/README.md) |
 |---|---|---|
-| Keep $0 \le x_3 \le 1$ | `constraints={"x_3": (0, 1)}` | Enter 0 and 1 under **Min** and **Max** for `x_3`. |
-| Remove $0.4 < x_3 < 0.6$ | `exclude={"x_3": [(0.4, 0.6)]}` | Enter `{"x_3": [[0.4, 0.6]]}` in **Excluded intervals**. |
-| Keep points in a disk | `domain=allowed` | Enter `x_2**2 + x_3**2 <= 1` in **Allowed region**. |
+| Keep $0 \le x_3 \le 1$ | `constraints={"x_3": (0, 1)}` | Under **Limits**, enter 0 and 1 for the minimum and maximum of `x_3`. |
+| Remove $0.4 < x_3 < 0.6$ | `exclude={"x_3": [(0.4, 0.6)]}` | Under **Gaps**, enter `{"x_3": [[0.4, 0.6]]}` in **Excluded intervals**. |
+| Keep points in a disk | `domain=allowed` | Under **Physical domain**, enter `x_2**2 + x_3**2 <= 1` in **Allowed region**. |
 
-The last two fields are under **Gaps & physical domain**. The builder turns
-each comparison into a pointwise PyTorch expression. Combine lines with AND
+The builder turns each comparison into a pointwise PyTorch expression. Combine lines with AND
 or OR. For example, AND combines `radius > 0` and `radius <= height` as
 `(x["radius"] > 0) & (x["radius"] <= x["height"])`. The builder never
 runs the function. You can also supply your own Python callback.

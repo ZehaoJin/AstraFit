@@ -4,7 +4,8 @@ const val=id=>el(id).value.trim();
 const escapeHtml=s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 const quote=s=>JSON.stringify(s);
 const emptyRow=(role,err="none",min="",max="")=>({
-  role,err,min,max,initial:"",fixed:"",priorMean:"",priorSD:""
+  role,err,min,max,initial:"",fixed:"",priorMean:"",priorSD:"",
+  widthSource:"default",column:{},constant:{}
 });
 const reservedCoefficient="intrinsic_scatter is reserved for the fitted scatter. Choose another coefficient name.";
 const templates={
@@ -18,8 +19,44 @@ let rows, parsed, output="", lastOne="", addRole, renameFrom=null;
 const source=el("equation"), selector=el("template");
 const selectedNames=()=>[val("target"),...parsed.names];
 const errorLabels={none:"None",symmetric:"Symmetric",asymmetric:"Asymmetric",mixed:"Mixed"};
+// Both guide views use this builder's script generator and copy action.
+const guideErrors={exact:"none",symmetric:"symmetric",split:"asymmetric"};
+const builderOnlyDefaults={
+  deviceIndex:"",
+  mixtureWeights:"",mixtureMeans:"",mixtureCovs:"",
+  resamples:"500",chains:"4",draws:"1000",warmup:"500",sampler:"blocked"
+};
+let guide;
+function loadGuide(hash){
+  const state=GuideConfig.read(hash);
+  document.body.classList.toggle("guide-preview",state!==undefined&&hash.startsWith("#preview"));
+  // An ordinary anchor jump must preserve the user's edits.
+  if(state===undefined)return false;
+  guide=state;
+  el("guidedTemplate").hidden=el("guidedTemplate").disabled=!guide;
+  if(!guide){
+    selector.value="blank";
+    return true;
+  }
+  const curve=guide.curve==="curve";
+  templates.guided=[curve?"a*exp(-b*x**2)+c":"a*x+b","data.csv"];
+  selector.value="guided";
+  el("guideModel").textContent=curve
+    ?"This sample curve is symmetric around x = 0. Edit it to match your model."
+    :"In this line, a is the slope and b is the intercept.";
+  el("guideTask").textContent=[
+    guide.censored==="yes"?"Set the column for detections and limits under Outliers & response limits.":"",
+    guide.predict==="1"?"Fitted predictions give the mean response for each supplied row.":"",
+    guide.task==="compare"?"For a comparison, run each equation on the same rows with the same validation folds.":""
+  ].filter(Boolean).join(" ");
+  return true;
+}
 function init() {
   const example=selector.value==="example";
+  const guided=selector.value==="guided";
+  el("guideIntro").hidden=!guided;
+  el("guideWarning").hidden=guide!==null||selector.value!=="blank";
+  el("builderIntro").hidden=guided||!el("guideWarning").hidden;
   const [expression,file]=templates[selector.value];
   rows=new Map();
   rows.set("y",emptyRow("response",example?"asymmetric":"none"));
@@ -32,23 +69,52 @@ function init() {
   source.value=expression;
   source.setSelectionRange(expression.length,expression.length);
   el("path").value=file;
-  el("integration").value=example?"quadrature":"tangent";
+  const settings=guided?guide:GuideConfig.defaults;
+  measurementPairs.reset(settings.rho);
+  for(const id of GuideConfig.fields)el(id).value=settings[id];
+  for(const id of GuideConfig.checks)el(id).checked=settings[id]==="1";
+  if(example)el("integration").value="quadrature";
   delete el("integration").dataset.previous;
-  for(const [id,value] of Object.entries({
-    estimator:"map",population:"full",cv:"",device:"cpu",deviceIndex:"",
-    samples:"512",starts:"1",maxIter:"600",seed:"42",
-    fixedScatter:"",outlierProb:"",outlierRatio:"",censoring:"",
-    exclude:"",domain:"",combine:"all",
-    mixtureWeights:"",mixtureMeans:"",mixtureCovs:"",
-    scatterPrior:"lognormal",scatterMedian:"0.4",scatterLogSD:"1",
-    uncertainty:"off",level:"0.95",resamples:"500",chains:"4",draws:"1000",warmup:"500",sampler:"blocked",intervalKind:""
-  }))el(id).value=value;
-  for(const input of document.querySelectorAll(".checks input"))
-    input.checked=["summary","prefit","statistics"].includes(input.id);
+  el("censoring").value="";
+  el("exclude").value=el("domain").value="";
+  el("combine").value="all";
+  el("useGaps").checked=el("useDomain").checked=false;
+  for(const id of ["cvCount","cvColumn","sampleCount"])el(id).value="";
+  for(const [id,value] of Object.entries(builderOnlyDefaults))el(id).value=value;
+  el("prefit").checked=el("statistics").checked=true;
+  if(guided){
+    rows.set("y",emptyRow("response",guideErrors[guide.y]));
+    rows.set("x",emptyRow("predictor",guideErrors[guide.x],guide.limit==="none"?"":"0",guide.limit==="fraction"?"1":""));
+    rows.set("a",{...emptyRow("coefficient","none",guide.aMin,guide.aMax),
+      fixed:guide.aFixed,initial:guide.aInitial,priorMean:guide.aPriorMean,priorSD:guide.aPriorSD});
+    if(guide.censored==="yes")el("censoring").value="status";
+    el("observation-options").open=!!guide.outlierProb||guide.censored==="yes";
+    el("coefficient-options").open=!!(guide.aFixed||guide.aInitial||guide.aPriorMean||guide.aPriorSD);
+    el("optimizer").open=["device","samples","starts","maxIter","seed"].some(k=>guide[k]!==GuideConfig.defaults[k]);
+  }
+  el("useLimits").checked=[...rows.values()].some(r=>r.min||r.max);
   el("insert").hidden=true; renameFrom=null; lastOne=""; update();
 }
 function options(labels,chosen){
   return Object.entries(labels).map(([v,text])=>'<option value="'+v+'"'+(chosen===v?" selected":"")+'>'+text+'</option>').join("");
+}
+function renderLimits(names){
+  const group=(role,title)=>{
+    const members=names.filter(n=>rows.get(n).role===role);
+    if(!members.length)return "";
+    const fields=members.map(n=>`<div class="limit-row" data-name="${n}">
+      <code>${n}</code>
+      <input inputmode="decimal" autocomplete="off" aria-label="${n} minimum" data-field="min" placeholder="–">
+      <input inputmode="decimal" autocomplete="off" aria-label="${n} maximum" data-field="max" placeholder="–">
+    </div>`).join("");
+    return `<div class="limit-group"><div class="limit-row limit-labels">
+      <span>${title}</span><span>Min</span><span>Max</span></div>${fields}</div>`;
+  };
+  const host=el("limitRows");
+  host.innerHTML=group("predictor","Predictors")+group("coefficient","Coefficients");
+  for(const input of host.querySelectorAll("input")){
+    input.value=rows.get(input.parentNode.dataset.name)[input.dataset.field];
+  }
 }
 function renderRows(force=false) {
   const group=n=>rows.get(n).role;
@@ -59,19 +125,23 @@ function renderRows(force=false) {
   const signature=JSON.stringify([map,names.map(n=>[n,group(n)])]);
   if(lastOne===signature&&!force)return;
   lastOne=signature;
-  el("variables").innerHTML=names.map(n=>{
-    let r=rows.get(n),target=r.role==="response";
+  const measurements=names.filter(n=>group(n)!=="coefficient");
+  const params=names.filter(n=>group(n)==="coefficient");
+  const row=n=>{
+    const r=rows.get(n),target=r.role==="response";
     const menu=(key,opts,label)=>'<select aria-label="'+n+' '+label+'" data-field="'+key+'">'+options(opts,r[key])+'</select>';
-    const bound=key=>target?'<span class="dash">–</span>':'<input inputmode="decimal" autocomplete="off" aria-label="'+n+' '+key+'" data-field="'+key+'" placeholder="–">';
     return '<div class="grid row" data-name="'+n+'"><button class="rename" title="Rename '+n+'" aria-label="Rename '+n+'"><code>'+n+'</code><svg viewBox="0 0 24 24"><path d="m4 16 13-13 4 4-13 13-5 1Z M14 6l4 4"/></svg></button>'+
       (target?'<span class="target-label">Response</span>':menu("role",{predictor:"Predictor",coefficient:"Coefficient"},"role"))+
-      (r.role==="coefficient"?'<span class="dash">–</span>':menu("err",errorLabels,"measurement error"))+
-      bound("min")+bound("max")+'</div>';
-  }).join("");
-  for(const input of el("variables").querySelectorAll("input")){
-    input.value=rows.get(input.parentNode.dataset.name)[input.dataset.field];
-  }
-  const params=names.filter(n=>group(n)==="coefficient");
+      (r.role==="coefficient"?"":menu("err",errorLabels,"measurement error"))+'</div>';
+  };
+  const table=(members,kind,label)=>members.length?`
+    <div class="variable-group ${kind}" role="group" aria-label="${label}">
+      <div class="grid labels"><span>Name</span><span>Role</span>${kind==="measurements"?"<span>Error bars</span>":""}</div>
+      ${members.map(row).join("")}
+    </div>`:"";
+  el("variables").innerHTML=table(measurements,"measurements","Response and predictors")+
+    table(params,"coefficients","Coefficients");
+  renderLimits(names);
   const fields=[["initial","Start","Auto"],["fixed","Fixed","Free"]];
   if(map)fields.push(["priorMean","Prior mean","0"],["priorSD","Prior SD","10"]);
   el("coefficientNote").hidden=!map;
@@ -89,6 +159,10 @@ function syncOptions(){
   const map=val("estimator")==="map",fixed=!!val("fixedScatter");
   const prior=map&&!fixed,half=val("scatterPrior")==="half_cauchy";
   el("mixtureFields").hidden=val("population")!=="mixture";
+  el("cvCountLabel").hidden=val("cv")!=="custom";
+  el("cvColumnLabel").hidden=val("cv")!=="column";
+  el("sampleCountLabel").hidden=val("samples")!=="custom";
+  el("seedLabel").classList.toggle("full",val("samples")==="custom");
   el("deviceLabel").classList.toggle("full",val("device")!=="cuda");
   el("deviceIndexLabel").hidden=el("cudaHelp").hidden=val("device")!=="cuda";
   for(const id of ["priorLabel","medianLabel","priorChecks"])el(id).hidden=!prior;
@@ -121,7 +195,10 @@ function update() {
     parsed=formatExpression(source.value,target);
     let previous=[...rows.values()].find(r=>r.role==="response");
     if(rows.get(target)?.role!=="response"){
-      for(const [name,row] of rows)if(row.role==="response")rows.delete(name);
+      for(const [name,row] of rows)if(row.role==="response"){
+        measurementPairs.rename(name,target);
+        rows.delete(name);
+      }
       rows.set(target,previous||emptyRow("response"));
     }
     for(const n of parsed.names)if(!rows.has(n)){
@@ -134,6 +211,7 @@ function update() {
     parsed=null;
     lastOne="";
     el("variables").innerHTML="";
+    el("limitRows").innerHTML="";
     el("coefficients").innerHTML="";
     el("formula").textContent=e.message;
     el("formula").classList.toggle("warn",!!source.value.trim());
@@ -159,35 +237,40 @@ function count(id,label,min){
   if(!Number.isSafeInteger(n)||n<min)throw Error(label+" must be an integer of at least "+min+".");
   return n;
 }
+// Disabled limits stay editable on re-enabling, but never reach the fit or guide.
+function activeLimits(r){
+  return el("useLimits").checked?[r.min.trim(),r.max.trim()]:["",""];
+}
 function coefficientOptions(params,extra){
   const values={fixed:[],initial:[],priors:[]};
   for(const n of params){
     const r=rows.get(n),field=k=>numericValue(r[k].trim(),n+" "+k);
     const initial=field("initial"),fixed=field("fixed");
+    const [min,max]=activeLimits(r);
     const usePrior=val("estimator")==="map"&&(r.priorMean.trim()||r.priorSD.trim());
     const entry=quote(n)+": ";
     if(fixed!==null){
-      if(usePrior||initial!==null||r.min.trim()||r.max.trim())
+      if(usePrior||initial!==null||min||max)
         throw Error("Clear the start, bounds and prior for fixed coefficient "+n+".");
       values.fixed.push(entry+fixed);
       continue;
     }
     if(initial!==null){
-      if((r.min.trim()&&initial<Number(r.min))||(r.max.trim()&&initial>Number(r.max)))
+      if((min&&initial<Number(min))||(max&&initial>Number(max)))
         throw Error("The starting value for "+n+" must be within its bounds.");
       values.initial.push(entry+initial);
     }
     if(usePrior){
       const mean=field("priorMean")??0,sd=field("priorSD")??10;
       if(sd<=0)throw Error("Prior SD for "+n+" must be positive.");
-      values.priors.push(entry+"("+mean+", "+sd+")");
+      if(mean!==0||sd!==10)values.priors.push(entry+"("+mean+", "+sd+")");
     }
   }
   for(const [key,entries] of Object.entries(values))
     if(entries.length)extra(key,"{"+entries.join(", ")+"}");
   return params.length-values.fixed.length;
 }
-function addIntervals(lines,seed,response,free){
+function addIntervals(lines,seed,response,free,measurements){
   const method=val("uncertainty");
   if(method==="off")return;
   const level=numberField("level","interval level");
@@ -214,11 +297,13 @@ function addIntervals(lines,seed,response,free){
   lines.push(pad+"print(draws.intervals(level="+level+"))");
   const kind=val("intervalKind");
   if(kind){
-    const omit=[response,val("censoring")].filter(Boolean).map(quote);
+    const omit=[response,val("censoring"),val("cv")==="column"&&val("cvColumn")].filter(Boolean).map(quote);
     lines.push(pad+"# Replicate at the supplied inputs, keeping measurement widths.",
       pad+"inputs = data.drop(columns=["+omit.join(", ")+"])",
       pad+"print(draws.predictive_interval(",
-      pad+"    inputs, kind="+quote(kind)+", level="+level+", seed="+seed,pad+"))");
+      pad+"    inputs, kind="+quote(kind)+", level="+level+", seed="+seed+(measurements.length?",":""),
+      ...measurements.map(([key,value])=>pad+"    "+key+"="+value+","),
+      pad+"))");
   }
   if(posterior)lines.push("else:",'    print("Review convergence warnings before using intervals.")');
 }
@@ -273,8 +358,16 @@ function domainCode(predictors){
   const op=val("combine")==="any"?" | ":" & ";
   return clauses.map(s=>"("+s+")").join(op);
 }
-function syncIntegration(){
-  const active=!!val("domain")||!!val("exclude").replace(/^{\s*}$/,"");
+function syncRules(){
+  const limits=el("useLimits").checked,gaps=el("useGaps").checked,domain=el("useDomain").checked;
+  // A disabled fieldset leaves the checkbox in its first legend operable.
+  el("limitFields").disabled=!limits;
+  el("gapFields").disabled=!gaps;
+  el("domainFields").disabled=!domain;
+  el("combineLabel").hidden=domainLines().length<2;
+  const hasGaps=gaps&&!!val("exclude").replace(/^{\s*}$/,"");
+  const hasDomain=domain&&!!val("domain");
+  const active=hasDomain||hasGaps;
   const field=el("integration");
   if(active){
     field.dataset.previous??=field.value;
@@ -285,32 +378,45 @@ function syncIntegration(){
   }
   field.disabled=active;
   el("forcedIntegration").hidden=!active;
-  el("combineLabel").hidden=domainLines().length<2;
+}
+// Keep validation visible beside the edited fields, including on small screens.
+function withFeedback(id,read){
+  try {return read();}
+  catch(error){
+    el(id).textContent=error.message;
+    el(id).hidden=false;
+    throw error;
+  }
+}
+function compileRules(predictors,params){
+  const gaps=el("useGaps").checked?exclusionCode(predictors):"";
+  const domain=el("useDomain").checked?domainCode(predictors):"";
+  const constraints=[],bounds=[];
+  for(const name of [...predictors,...params]){
+    const row=rows.get(name);
+    const [lo,hi]=activeLimits(row).map(x=>numericValue(x,"the limit on "+name));
+    if(lo===null&&hi===null)continue;
+    if(lo!==null&&hi!==null&&lo>=hi)throw Error("The minimum must be below the maximum for "+name+".");
+    const arr=row.role==="predictor"?constraints:bounds;
+    arr.push(quote(name)+": ("+(lo??"None")+", "+(hi??"None")+")");
+  }
+  return {gaps,domain,constraints,bounds};
 }
 function buildScript(){
   const response=val("target");
   const selected=selectedNames();
   const predictors=selected.filter(n=>rows.get(n).role==="predictor");
-  const gaps=exclusionCode(predictors), domain=domainCode(predictors);
   const params=selected.filter(n=>rows.get(n).role==="coefficient");
+  const {gaps,domain,constraints,bounds}=withFeedback("ruleError",()=>compileRules(predictors,params));
   if(params.includes("intrinsic_scatter"))throw Error(reservedCoefficient);
   if(!val("path"))throw Error("Enter a CSV path in Fit options.");
   // Keep calibrated column order stable when the same equation is rearranged.
   const noisy=predictors.filter(n=>rows.get(n).err!=="none").sort();
   const mixture=val("population")==="mixture";
-  const population=mixture?mixtureCode(noisy):quote(val("population"));
-  const cols=[],constraints=[],bounds=[];
-  const all=new Set();
-  for(const name of [response,...predictors]){
-    const r=rows.get(name), keys=[name];
-    if(["mixed","symmetric"].includes(r.err))keys.push(name+"_std");
-    if(["mixed","asymmetric"].includes(r.err))keys.push(name+"_std_minus", name+"_std_plus");
-    for(const k of keys){
-      if(all.has(k)||params.includes(k))throw Error("Choose a unique name for "+k+".");
-      all.add(k);
-    }
-    cols.push("    "+keys.map(quote).join(", ")+",");
-  }
+  const population=mixture?mixtureCode(noisy):null;
+  const cols=[];
+  const all=new Set(), names=[response,...predictors];
+  const widths=withFeedback("widthError",()=>errorWidths.compile(names,params,all,cols));
   const scatter=numberField("fixedScatter","fixed intrinsic scatter");
   const probability=numberField("outlierProb","outlier probability");
   const ratio=numberField("outlierRatio","outlier width ratio");
@@ -322,38 +428,51 @@ function buildScript(){
   }
   const status=val("censoring");
   if(status){
-    if(all.has(status)||params.includes(status))throw Error("Choose a separate column for censoring status.");
+    if(all.has(status)||params.includes(status)||isWidthName(status,names))throw Error("Choose a separate column for censoring status.");
+    all.add(status);
     cols.push("    "+quote(status)+",");
   }
-  for(const name of [...predictors,...params]){
-    const r=rows.get(name);
-    const pair=[r.min.trim(),r.max.trim()];
-    if(pair.every(x=>!x))continue;
-    if(pair.some(x=>x&&(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(x)||!Number.isFinite(Number(x)))))throw Error("Enter a numeric limit for "+name+" or leave it blank.");
-    if(pair.every(Boolean)&&Number(pair[0])>=Number(pair[1]))throw Error("The minimum must be below the maximum for "+name+".");
-    const arr=r.role==="predictor"?constraints:bounds;
-    arr.push(quote(name)+": ("+pair.map(x=>x?String(Number(x)):"None").join(", ")+")");
-  }
-  const example=selector.value==="example"&&val("path")==="synthetic_data.csv";
+  const predefined=val("cv")==="column";
+  const cv=withFeedback("cvError",()=>{
+    if(!val("cv"))return "";
+    if(!predefined)return count(val("cv")==="custom"?"cvCount":"cv","Fold count",2);
+    const column=val("cvColumn");
+    if(!column||/[\r\n\0]/.test(column))throw Error("Enter the CSV column containing the fold IDs.");
+    if(all.has(column)||params.includes(column)||isWidthName(column,names))
+      throw Error("Choose a separate column for cross-validation folds.");
+    all.add(column);
+    cols.push("    "+quote(column)+",");
+    return "data["+quote(column)+"]";
+  });
+  const measurements=withFeedback("pairError",()=>measurementPairs.compile(names,params,all,cols));
+  if(widths.errors)measurements.unshift(["errors",widths.errors]);
   const lines=[];
-  if(example)lines.push("from pathlib import Path");
   if(el("residualPlot").checked)lines.push("import matplotlib.pyplot as plt");
   lines.push("import pandas as pd","import astrafit as af","","columns = [",...cols,"]");
-  if(example)lines.push('path = Path("synthetic_data.csv")','if not path.exists():','    path = Path("examples") / path');
-  lines.push("data = pd.read_csv("+(example?"path":quote(val("path")))+", usecols=columns)","",
+  // Fold IDs are labels. Preserve distinctions like 01 and 1 in the CSV.
+  const foldType=predefined?', dtype={'+quote(val("cvColumn"))+': str}':"";
+  lines.push("data = pd.read_csv("+quote(val("path"))+", usecols=columns"+foldType+")",
+    ...(widths.rename?[widths.rename]:[]),"",
     ...(domain?["def allowed(x):","    return "+domain,""]:[]),
-    "equation = "+quote(val("equation")),"result = af.fit(","    equation, data,",
-    "    target="+quote(response)+",","    parameters=["+params.map(quote).join(", ")+"],");
+    "equation = "+quote(val("equation")),"result = af.fit(","    equation, data,");
   const extra=(k,v)=>lines.push("    "+k+"="+v+",");
+  // Compare validated numeric values so inputs like 0.40 and 1e0 simplify too.
+  const defaults=GuideConfig.defaults;
+  const option=(key,value,defaultValue)=>{
+    if(String(value)!==defaultValue)extra(key,quote(value));
+  };
+  option("target",response,"y");
+  extra("parameters","["+params.map(quote).join(", ")+"]");
   extra("strict_names","True");
+  for(const [key,value] of measurements)extra(key,value);
   const freeCoefficients=coefficientOptions(params,extra);
   const prior=scatter===null&&val("estimator")==="map";
   if(scatter!==null)extra("fixed_scatter",String(scatter));
   if(prior){
-    extra("scatter_prior",quote(val("scatterPrior")));
-    extra("scatter_median",positive("scatterMedian","Scatter median or scale"));
+    option("scatter_prior",val("scatterPrior"),defaults.scatterPrior);
+    option("scatter_median",positive("scatterMedian","Scatter median or scale"),defaults.scatterMedian);
     if(val("scatterPrior")==="lognormal")
-      extra("scatter_log_sd",positive("scatterLogSD","SD of log scatter"));
+      option("scatter_log_sd",positive("scatterLogSD","SD of log scatter"),defaults.scatterLogSD);
   }
   if(probability!==null)extra("robust","("+probability+", "+ratio+")");
   if(status)extra("censoring",quote(status));
@@ -361,10 +480,17 @@ function buildScript(){
   if(gaps)extra("exclude",gaps);
   if(domain)extra("domain","allowed");
   if(bounds.length)extra("bounds","{"+bounds.join(", ")+"}");
-  extra("estimator",quote(val("estimator")));
-  extra("integration",quote(val("integration")));
-  if(val("integration")==="quadrature"||val("samples")!=="512")extra("samples",val("samples"));
-  extra("population",population);
+  option("estimator",val("estimator"),defaults.estimator);
+  // AstraFit selects quadrature automatically for exclusions and domain callbacks.
+  option("integration",val("integration"),gaps||domain?"quadrature":defaults.integration);
+  const samples=withFeedback("sampleError",()=>{
+    const n=count(val("samples")==="custom"?"sampleCount":"samples","Sample count",2);
+    if(2**Math.round(Math.log2(n))!==n)throw Error("Sample count must be a power of two, such as 4096.");
+    return n;
+  });
+  option("samples",samples,defaults.samples);
+  if(mixture)extra("population",population);
+  else option("population",val("population"),defaults.population);
   if(val("device")==="cuda"){
     const index=val("deviceIndex");
     if(index&&(!/^(?:0|[1-9]\d*)$/.test(index)||Number(index)>127))
@@ -373,12 +499,12 @@ function buildScript(){
   }
   const starts=count("starts","Starting points",1),steps=count("maxIter","Iteration limit",1);
   const seed=count("seed","Random seed",0);
-  if(starts!==1)extra("starts",starts);
-  if(steps!==600)extra("max_iter",steps);
-  if(seed!==42)extra("seed",seed);
+  option("starts",starts,defaults.starts);
+  option("max_iter",steps,defaults.maxIter);
+  option("seed",seed,defaults.seed);
   if(!el("prefit").checked)extra("prefit","False");
   if(!el("statistics").checked)extra("statistics","False");
-  if(val("cv"))extra("cv",val("cv"));
+  if(cv)extra("cv",cv);
   lines.push(")","");
   if(el("summary").checked)lines.push("print(result.summary())");
   if(el("latex").checked)lines.push("print(result.latex(error=True))");
@@ -386,7 +512,7 @@ function buildScript(){
   if(el("predict").checked)lines.push('print(result.predictions["true_mean"])');
   if(el("diagnostics").checked)lines.push("print(result.diagnostics)");
   if(el("latent").checked)lines.push("print(result.latent_means, result.latent_sd)");
-  if(val("cv"))lines.push("print(result.cv.metrics)");
+  if(cv)lines.push("print(result.cv.metrics)");
   if(el("checkIntegration").checked)lines.push("print(result.check_integration())");
   if(prior&&el("sensitivity").checked){
     lines.push("","# Same prior median, different shapes. Inspect convergence and warnings.",
@@ -396,8 +522,18 @@ function buildScript(){
       '    "Half-Cauchy": {"scatter_prior": "half_cauchy", "scatter_log_sd": 1.0},',
       "}).to_string())");
   }
-  addIntervals(lines,seed,response,freeCoefficients||scatter===null||(!mixture&&noisy.length));
+  addIntervals(lines,seed,response,freeCoefficients||scatter===null||(!mixture&&noisy.length),measurements);
   if(el("residualPlot").checked)lines.push("","result.plot_residuals()","plt.show()");
+  // A soft line break between fields keeps the copied CSV header on one line.
+  const fields=[...all].flatMap((name,i)=>{
+    const field=document.createElement("span");
+    const escaped=/[",\r\n]/.test(name)?'"'+name.replaceAll('"','""')+'"':name;
+    const last=i===all.size-1;
+    field.textContent=escaped+(last?"":",");
+    return last?[field]:[field,document.createElement("wbr")];
+  });
+  el("csvHeader").replaceChildren(...fields);
+  el("csv-template").hidden=false;
   return lines.join("\n").trimEnd()+"\n";
 }
 function highlight(code){
@@ -410,10 +546,59 @@ function highlight(code){
     return '<span class="line">'+(text||" ")+'</span>';
   }).join("\n");
 }
+// Only offer the reverse trip if the guide can reproduce the entire setup.
+// Never put a custom expression, file path or column name in the fragment.
+function guideReturnLink(){
+  if(["column","custom"].includes(val("cv"))||val("samples")==="custom")return "";
+  if(el("integration").disabled)return ""; // Active gaps and domain rules require the Builder.
+  if(selectedNames().some(n=>rows.get(n).err!=="none"&&rows.get(n).widthSource!=="default"))return "";
+  const rho=measurementPairs.guideRho();
+  if(rho===null)return "";
+  if(val("path")!=="data.csv"||val("target")!=="y"||val("equation")!==templates.guided[0]||
+     !["","status"].includes(val("censoring"))||!el("prefit").checked||!el("statistics").checked||
+     Object.entries(builderOnlyDefaults).some(([k,v])=>val(k)!==v))return "";
+  const x=rows.get("x"), a=rows.get("a");
+  if(x?.role!=="predictor"||a?.role!=="coefficient")return "";
+  for(const name of parsed.names){
+    if(name==="x"||name==="a")continue;
+    const row=rows.get(name);
+    if(row.role!=="coefficient"||activeLimits(row).some(Boolean)||row.fixed||row.initial||row.priorMean||row.priorSD)return "";
+  }
+  const error=k=>Object.keys(guideErrors).find(id=>guideErrors[id]===rows.get(k).err);
+  const [min,max]=activeLimits(x),[aMin,aMax]=activeLimits(a);
+  const limit=min===""&&max===""?"none":min==="0"&&max===""?"positive":
+    min==="0"&&max==="1"?"fraction":null;
+  const state={...guide,x:error("x"),y:error("y"),rho,limit,censored:val("censoring")?"yes":"no",
+    aMin,aMax,aFixed:a.fixed,aInitial:a.initial,aPriorMean:a.priorMean,aPriorSD:a.priorSD};
+  for(const k of GuideConfig.fields)state[k]=val(k);
+  for(const k of GuideConfig.checks)state[k]=el(k).checked?"1":"0";
+  if(state.estimator==="ml")state.aPriorMean=state.aPriorSD="";
+  if(state.estimator==="ml"||state.fixedScatter)state.sensitivity="0";
+  if(state.uncertainty==="off")state.intervalKind="";
+  return GuideConfig.url(state);
+}
+function updateGuideReturn(){
+  const supported=guide&&selector.value==="guided"&&output&&!document.body.classList.contains("guide-preview");
+  const link=supported?guideReturnLink():"";
+  el("guideReturn").hidden=!supported||link===GuideConfig.url(guide);
+  el("applyBack").hidden=!link;
+  el("applyBack").href=link.replace(/^index\.html/,"flow.html");
+  el("builderOnly").hidden=Boolean(link);
+}
 function generate(){
-  syncIntegration();
+  syncRules();
+  errorWidths.render();
+  measurementPairs.render();
+  for(const id of ["widthError","pairError","cvError","sampleError","ruleError"]){
+    el(id).hidden=true;
+    el(id).textContent="";
+  }
+  el("csv-template").hidden=true;
+  el("csvHeader").textContent="";
   try{
-    if(!parsed)throw Error("Complete the equation to generate Python code.");
+    if(!parsed)throw Error(guide===null&&selector.value==="blank"
+      ?"Review your settings in the guide or enter an equation in the builder."
+      :"Complete the equation to generate Python code.");
     output=buildScript();
     el("python").innerHTML=highlight(output);
     el("status").textContent="";
@@ -423,13 +608,24 @@ function generate(){
     el("status").textContent=e.message;
   }
   el("copy").disabled=!output;
+  updateGuideReturn();
 }
 el("variables").addEventListener("input",e=>{
   const field=e.target.dataset.field;
   if(!field||!parsed)return;
-  const r=rows.get(e.target.parentNode.dataset.name);
+  const name=e.target.parentNode.dataset.name,r=rows.get(name);
   r[field]=e.target.value;
-  if(field==="role"){Object.assign(r,emptyRow(r.role));renderRows(true);}
+  if(field==="role"){
+    Object.assign(r,emptyRow(r.role));
+    renderRows(true);
+    el("variables").querySelector(`[data-name="${name}"] [data-field="role"]`).focus();
+  }
+  generate();
+});
+el("limitRows").addEventListener("input",e=>{
+  const {field}=e.target.dataset;
+  if(!field||!parsed)return;
+  rows.get(e.target.parentNode.dataset.name)[field]=e.target.value;
   generate();
 });
 el("coefficients").addEventListener("input",e=>{
@@ -485,6 +681,7 @@ function add(){
       el("exclude").value=el("exclude").value.replace(/"([A-Za-z][A-Za-z0-9_]*)"(?=\s*:)/g,
         (token,name)=>name===renameFrom?quote(n):token);
     }
+    measurementPairs.rename(renameFrom,n);
     rows.delete(renameFrom);rows.set(n,row);
     if(row.role==="response") el("target").value=n;
     else source.value=source.value.replace(/[A-Za-z][A-Za-z0-9_]*/g,token=>token===renameFrom?n:token);
@@ -520,7 +717,7 @@ el("add").onclick=add;
 el("cancel").onclick=()=>{renameFrom=null;el("insert").hidden=true;source.focus();};
 el("identifier").onkeydown=e=>{if(e.key==="Enter")add();if(e.key==="Escape")el("cancel").click();};
 selector.onchange=init;el("reset").onclick=init;
-for(const input of [source,el("target"),...document.querySelectorAll(".options input,.options select,.options textarea,.checks input")]) input.addEventListener("input",update);
+for(const input of [source,el("target"),...document.querySelectorAll(".options input,.options select,.options textarea,.checks input,.rule-fields legend input")]) input.addEventListener("input",update);
 async function copy(id,value){
   if(!value)return;
   const label=id==="copy"?el(id).querySelector("span"):el(id);
@@ -545,4 +742,12 @@ async function copy(id,value){
 el("rawCopy").onclick=()=>copy("rawCopy",val("equation"));
 el("texCopy").onclick=()=>copy("texCopy",parsed?.tex);
 el("copy").onclick=()=>copy("copy",output);
+errorWidths.connect();
+measurementPairs.connect();
+loadGuide(globalThis.location?.hash);
 init();
+// Changing the iframe fragment reuses the document. Refresh the preset when
+// that happens so that copying always gives the code currently on screen.
+globalThis.addEventListener("hashchange",()=>{
+  if(loadGuide(globalThis.location.hash))init();
+});

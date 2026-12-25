@@ -1,8 +1,30 @@
 # AstraFit documentation preview
 
-Follow the [build instructions](#maintenance), then open `website/dist/index.html` in a current browser. The static pages need no web server or network connection. The builder only formats text. It never reads a data file, evaluates an equation, or runs Python.
+Follow the [build instructions](#maintenance), then open the [interactive guide](dist/flow.html) or [Fit Builder](dist/index.html) in a current browser. Both work offline without a web server. The site generates Python code locally. It never opens your data or runs a fit.
 
-When the source includes the walkthrough MP4, open **Guide** and select **Watch the nonlinear fit** to play it offline.
+When the source includes the walkthrough MP4, open **Docs** and select **Watch the nonlinear fit** to play it offline.
+
+## Interactive guide
+
+The guide has eight topics in three chapters. Each figure leads into **AstraFit implementation**, with the mathematics, a Python example and links to the relevant options and source.
+
+1. **Statistical model** — Explore [measurement error and intrinsic scatter](dist/flow.html#start), see how upper limits enter the likelihood and combine a [predictor population with physical constraints](dist/flow.html#population).
+2. **Fitting methodology** — Inspect the [likelihood of one observation](dist/flow.html#score), vary the [prior on a fitted parameter](dist/flow.html#estimation), and test [when a local approximation breaks down](dist/flow.html#integrate).
+3. **Results & assessment** — Compare [estimates and standard errors](dist/flow.html#read-fit) with simulation truth, distinguish three [prediction targets](dist/flow.html#predictions), and inspect [held-out residuals and model scores](dist/flow.html#check).
+
+**Reproduce a measurement experiment.** Three sliders select the x error, y error scale and intrinsic scatter. Choose the shape and variation of the y errors separately. Correlation requires symmetric errors with positive widths on both axes. Switch between measured points with error bars and true positions. **View CSV and Python** jumps to the first five rows and matching code. Download `data.csv` and `fit.py` and run them together with [AstraFit installed](dist/guide.html#install). **Open in Fit Builder** carries over the error formats and the selected x–y correlation. The outlier illustration and radio upper-limit example are separate from this fit.
+
+**Configure your analysis.** The experiment controls leave your settings unchanged. Select **My fit** to review your configuration, reset it or preview the generated Python. Select a setting in the summary to edit it and choose **Apply to my fit**. Applied choices stay in this tab when the browser permits session storage. Otherwise they last until you leave the page.
+
+**Prepare your CSV and code.** Choose **Open Fit Builder** in **My fit** to set the CSV path, column names and equation. In [Fit options](dist/index.html#fit-options), **Suggested CSV header** previews the columns the script reads. It updates when you change error sources, add a correlation column or select a fold column. Use **Apply changes to My fit** to bring compatible edits back. The guide uses preset error columns, fold counts and integration grids. If you customize these in the Builder, copy the script before leaving. Only recognized choices and numbers travel in the link.
+
+## Technical reference
+
+In the [code walkthrough](dist/flow.html#measurements), follow one of the 240 synthetic observations through the v1.2.2 code. Start with observation 23 (DataFrame index 22). Select a dot or enter a row number. Follow **True predictors** to see the weighted distribution of x₃, **Row likelihood** to compare integration settings, and **Parameter updates** to replay the joint MAP fit. The three branches after **Fit result** cover predictions, intervals and model comparison. Use **Read the Python source** in each step for the exact functions and line ranges.
+
+Use [Options & defaults](dist/options.html) to search the 34 optional arguments of `af.fit`, all exported functions and classes, public methods, properties and stored attributes. The comparison at the top separates ordinary Python defaults from choices made in the example and the builder. Each step of the walkthrough links to the corresponding filter. Expand an argument for an example or a method for its signature and source.
+
+In [Automatic decisions](dist/decisions.html), try **Mixed rows** and **One gap**. The first uses a Sobol grid on just one row while retaining tangent mode. The second selects quadrature but can integrate the two intervals analytically. The remaining sections explain name inference, initialization, prior selection, comparison fits, diagnostics and opt-in methods.
 
 ## Search and copy
 
@@ -14,24 +36,66 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 
 1. Start from the notebook example or select **Blank equation**.
 2. Enter the right-hand side with explicit multiplication and Python-style powers. Use **+ Predictor** or **+ Coefficient** to accept a suggested name or enter a custom identifier. Click a name in the table to rename all uses without losing its settings.
-3. Check the response, predictor and coefficient roles. Choose error formats, predictor constraints, coefficient bounds, and fit options. The CSV path is part of the generated script. Set it relative to the directory where you will run Python.
+3. Under **Variables**, set error bars for the response and predictors. Changing a variable’s role moves it between the measurements and coefficients. Set predictor limits and coefficient bounds under **Limits, Gaps & Physical Domain**. In **Fit options**, check the CSV header preview and set the path relative to the directory where you will run Python.
 4. **Copy raw** copies the right-hand side without quotes. **Copy LaTeX** copies the mean equation with the response and equals sign, without math delimiters. **Copy code** copies a Python script.
 
-The generated script passes explicit coefficient names and `strict_names=True`. AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. The notebook preset looks for `synthetic_data.csv` in the current working directory and then in `examples/`. Install AstraFit 1.2.2 to use all builder options. Install the plot extra for residual plots.
+The generated `af.fit()` call omits settings that match AstraFit’s defaults. It keeps explicit coefficient names and `strict_names=True`. The notebook example includes `integration="quadrature"` because AstraFit normally uses the tangent method. If you specify gaps or a domain rule, AstraFit selects quadrature automatically.
+
+AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.2.2 to use all builder options. Install the plot extra for residual plots.
 
 For a MAP fit select **Joint posterior** under **Uncertainty intervals**. The default blocked sampler adds a separate step for free intrinsic scatter. For historical chains choose **Mixed** (v1.2.1) or **Random walk** (earlier versions). Review the printed diagnostics before using any intervals.
 
+### Choose error sources
+
+Under [Variables](dist/index.html#variable-limits), choose the **Error bars** for each measurement. Each variable with error bars gets a row under [Error sources](dist/index.html#error-sources).
+
+| Source | Example for a variable named `mass` |
+|---|---|
+| **Default CSV columns** | Read symmetric errors from `mass_std` or asymmetric errors from `mass_std_minus` and `mass_std_plus`. |
+| **Custom CSV columns** | Enter the existing header `err_mass` or the two headers `err_mass_lo` and `err_mass_hi`. |
+| **Constant** | Use one standard deviation (e.g. `0.3`) or two widths (e.g. `0.2` below and `0.4` above) for every object. No error column is needed for this variable. |
+
+Enter widths in the same units as the measurement. Blank column names keep the displayed defaults. For **Mixed** errors, the script renames custom columns in memory so AstraFit can use the symmetric width on rows with two blank asymmetric widths. Enter two zeros for an exact measurement.
+
+### Correlated measurement errors
+
+Suppose the same calibration affects the measured mass and luminosity of each star. Use the error correlation from that calibration. The correlation of mass and luminosity across the catalogue measures a different relationship.
+
+1. Under **Variables**, set the error bars for both measurements to **Symmetric**. Supply positive standard deviations through CSV columns or constants.
+2. Under [Correlated measurement errors](dist/index.html#measurement-errors), choose **+ Add pair** and select two predictors or a predictor and the response.
+3. Choose **Correlation (ρ)** or **Covariance**. Enter a **Constant** for the whole sample or choose **CSV column** for a value per object. For example, a column named `rho_xy` gives `correlations={("x", "y"): "rho_xy"}` in the Python script. Covariance has units of the product of the two variables and equals ρ times the two standard deviations.
+
+AstraFit uses the supplied values in the fit and predictive intervals. Omitted pairs have zero covariance. For **Mixed** errors, use a column with zero wherever either measurement has asymmetric or zero error. The Builder checks constant correlation matrices. AstraFit checks each row when the script runs, including positive definiteness. **My fit** can share a single constant x–y correlation with the Builder. For additional pairs, covariance or custom CSV columns, copy your code from the Builder.
+
 ### Restrict the predictor domain
 
-To reproduce the three rules in the animation, start with the notebook equation. Use data that follow these additional physical assumptions when you run the script.
+In [Limits, Gaps & Physical Domain](dist/index.html#physical-support), check the box beside each rule you want to apply. Unchecking a rule keeps its entries visible and removes it from the script. Presets with limits already have **Limits** checked.
 
-1. Under **Variables & limits**, keep the minimum and maximum of `x_3` at 0 and 1.
-2. Expand **Gaps & physical domain**. In **Excluded intervals**, enter `{"x_3": [[0.4, 0.6]]}`. This gap leaves both endpoints eligible. Put multiple intervals under a single key and use `null` for an unbounded end.
-3. In **Allowed region**, enter `x_2**2 + x_3**2 <= 1`. Check the generated `def allowed(x)` function and `domain=allowed` in the Python preview.
+To reproduce the three rules in the animation, start with the notebook equation and use data that follow these physical assumptions.
+
+1. Under **Limits**, set the minimum and maximum for each true predictor or fitted coefficient. Leave either end blank for no bound. Keep `x_3` between 0 and 1.
+2. Check **Gaps**. In **Excluded intervals**, enter `{"x_3": [[0.4, 0.6]]}`. Both endpoints remain eligible. Put multiple intervals under a single key and use `null` for an unbounded end.
+3. Check **Physical domain**. In **Allowed region**, enter `x_2**2 + x_3**2 <= 1`. Check the generated `def allowed(x)` function and `domain=allowed` in the Python preview.
 
 For custom columns, use the predictor names shown in the table. Renaming a predictor updates both fields. Enter one comparison per line. Choose **All comparisons** for AND or **Any comparison** for OR. The resulting region always intersects the limits and exclusions. Use arithmetic, parentheses, numbers and `<`, `<=`, `>` or `>=`. For more complex logic, edit the generated function in Python following the [callback contract](../docs/domains.md#callback-contract).
 
-The builder selects quadrature while a gap or comparison is present. Clear both fields to restore the previous integration setting. Select **Fit diagnostics** and **Check integration** to inspect the fit when you run the script. The builder checks syntax only. It has no access to your data.
+The Builder selects quadrature when you apply a gap or a physical domain comparison. Uncheck both rules to restore the previous integration setting. Select **Fit diagnostics** and **Check integration** to inspect the fit when you run the script. The Builder checks syntax only. It has no access to your data.
+
+### Choose coefficient starting values
+
+In [Coefficient settings](dist/index.html#coefficient-options), leave **Start** blank to let AstraFit choose the initial value. It uses 1 when that lies strictly inside the bounds. Otherwise it uses the midpoint of two finite bounds or a value one unit inside a single bound.
+
+The [Least-squares prefit](dist/index.html#optimizer) is a separate step, enabled by default. It starts from the values you entered or AstraFit’s defaults. If it succeeds, the joint fit starts from the refined values. If it fails or you turn it off, the joint fit starts from the original values. Use **Fixed** to keep a coefficient unchanged throughout the fit.
+
+### Set cross-validation folds
+
+Suppose each galaxy has several observations and you want to predict new galaxies. Assign every observation of a given galaxy the same fold label so that the entire galaxy is held out together. Under [Fit options](dist/index.html#fit-options), set **Cross-validation** to **Predefined folds (CSV)**. Enter your column name in **Fold column**. For example, `fold` generates `cv=data["fold"]`. Every row needs a label, with at least two distinct labels overall. Each training split needs at least two rows and one detection.
+
+The script reads fold labels as text to keep IDs such as `01` and `1` distinct. For shuffled rows, choose 3, 5 or 10 folds or select **Custom fold count**. Enter a whole number from 2 through the number of observations. Use the same folds for all equations you compare.
+
+### Set the integration grid
+
+Under [Device, optimization &amp; integration](dist/index.html#optimizer), **Quadrature samples** sets the number of Sobol points per numerical integration grid. Start with the default of 512. For a denser grid, select **Custom** and enter a power of two in **Sample count**, for example `4096`. The minimum is 2. Larger grids cost more time and memory. Analytic calculations skip the grid.
 
 ### Choose a compute device
 
@@ -54,7 +118,7 @@ Select **Compare scatter priors at the same median** to refit with lognormal SDs
 | **Uncertainty intervals** | Choose a pairs bootstrap or joint posterior sampling. The script prints diagnostics and withholds posterior intervals when convergence checks fail. Predictive intervals simulate new responses at the supplied predictor measurements before censoring. See the [sampling guide](../docs/sampling.md). |
 | **Include in the script** | Request summaries, LaTeX, fit statistics, fitted predictions, diagnostics, latent predictor estimates, an integration check and a residual plot. |
 
-The builder covers one equation and standard CSV error columns. For custom prior functions, population reference priors, instrument covariance, linear contrasts, or predefined fold labels, use the [Python API](../docs/api.md). For PySR imports, parallel comparisons, checkpoints or nested validation, see [Comparing equations](../docs/comparison.md).
+The [Fit Builder coverage table](fit-builder-coverage.md) compares all 34 optional fit keywords. For custom prior functions, population reference priors or weighted linear bounds, use the [Python API](../docs/api.md). For PySR imports, parallel comparisons, checkpoints or nested validation, see [Comparing equations](../docs/comparison.md).
 
 ## Maintenance
 
@@ -66,5 +130,26 @@ python website/check_docs.py
 ```
 
 Edit the builder markup in `website/builder.html`. Edit behavior, expression formatting, search and styles in `website/static/`. The build writes `website/dist/` using the root README, all `docs/*.md` pages and the changelog when present. It regenerates the search index, rewrites local links and includes examples, citation metadata, the license, and linked benchmark and test files. The builder uses native MathML and the pages can be opened directly from disk.
+
+Edit the chapter order, topic text and links in [learn.html](learn.html). Keep topic IDs stable for bookmarks. Each topic names its experiment with `data-lab`, its walkthrough step with `data-trace` and its automatic decision with `data-rule`. Assign each guide setting to just one topic through `data-fields`. The build groups the technical paragraphs under **AstraFit implementation** and indexes each topic for search.
+
+| Guide source | What to edit |
+|---|---|
+| [experiments.js](static/experiments.js) | Shared figure layout and controls |
+| [measurement.js](static/measurement.js) | Recorded measurements, scatter, outliers, residuals, CSV and Python downloads |
+| [limits.js](static/limits.js) | Upper-limit probability and six-object example |
+| [topic-examples.js](static/topic-examples.js) | Python examples for the remaining topics |
+| [lessons.js](static/lessons.js) | Predictor constraints and numerical methods |
+| [inference.js](static/inference.js) | Likelihood, marginalization and prior weighting |
+| [results.js](static/results.js) | Parameter uncertainty, predictions, residuals and model comparison |
+| [settings.js](static/settings.js) | Topic settings, My fit, tab storage and code preview |
+| [guide-config.js](static/guide-config.js) | Shared defaults, validation and URL fields for both Builder views |
+| [learn.js](static/learn.js) and [learn.css](static/learn.css) | Chapter navigation, topic display and responsive layout |
+
+Recreate the 2,280 measurement scenarios with `python website/record_lesson.py` using AstraFit’s runtime dependencies. Use `--workers 4` to run four fits at a time. Three baseline fits supply the coefficient covariance and standard errors used in the results chapter. If you add a topic, update the chapter list in [check_docs.py](check_docs.py). The checks cover topic links, guide settings, recorded scenarios, older guide URLs and agreement between the preview and the Builder.
+
+Edit walkthrough steps and their `data-source` references in `website/flow.html`. The build extracts the named functions from the local Python files using the standard library AST parser. It does not run the fit. To refresh the walkthrough numbers after changing the example or the algorithm, run `python website/trace_example.py` with AstraFit’s runtime dependencies from the project root. This regenerates `website/static/fit-example.js`. Review the matching explanations, version and checks before rebuilding the site.
+
+The catalog reads Python signatures and defaults from source. Maintain the explanations in `website/fit_notes.py` and `website/api_notes.py`. The build compares the entries with the exports, public methods, properties and stored attributes it finds. When the likelihood logic changes, run `python website/probe_routes.py` from the project root with the runtime dependencies installed. It records 360 combinations of measurement formats, curve shapes, support and integration requests in `website/static/routes.js`. It evaluates four synthetic rows at fixed parameters and records incompatible combinations. The normal documentation build reads those results offline.
 
 The build rewrites guide links in the bundled example notebook for the offline HTML site and preserves the source notebook. The checker validates notebook and site links, anchors, search results and code copies. It runs `check.cjs` with simulated controls and a mock clipboard, then parses the generated Python scripts. It does not execute any generated fits or deploy the site.

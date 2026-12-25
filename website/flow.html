@@ -1,0 +1,285 @@
+<main class="flow" hidden>
+  <div class="intro">
+    <div>
+      <h1>Code walkthrough</h1>
+      <p>Follow a row from a three-input example. Each step includes the Python source and recorded results.</p>
+    </div>
+    <div class="row-control" role="group" aria-label="Observation in the synthetic dataset">
+      <label for="observation">Observation</label>
+      <div>
+        <button type="button" id="row-back" aria-label="Previous observation"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+        <input id="observation" type="number" value="23" inputmode="numeric" min="1" max="240">
+        <span>of 240</span>
+        <button type="button" id="row-forward" aria-label="Next observation"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <div class="flow-layout">
+    <div class="map panel" role="navigation" aria-label="Steps in a fit">
+      <div class="map-inputs">
+        <a href="#measurements" class="node">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></svg>
+          <span>Measurements<small>Values &amp; errors</small></span>
+        </a>
+        <a href="#equation" class="node">
+          <svg viewBox="0 0 24 24"><path d="M4 20c6 2 6-18 12-16M6 10h8M14 14l6 6m-6 0 6-6"/></svg>
+          <span>Equation<small>Variables &amp; roles</small></span>
+        </a>
+      </div>
+      <div class="merge connection" aria-hidden="true"></div>
+      <a href="#predictors" class="node core">
+        <svg viewBox="0 0 24 24"><path d="M2 19c8 0 6-15 10-15s2 15 10 15M3 19h18M12 9v2m0 4v1"/></svg>
+        <span>True predictors<small>Population &amp; physical limits</small></span>
+      </a>
+      <div class="connection" aria-hidden="true"></div>
+      <div class="loop">
+        <a href="#likelihood" class="node core">
+          <svg viewBox="0 0 24 24"><path d="M19 7V4H5l8 8-8 8h14v-3"/></svg>
+          <span>Row likelihood<small>Integrate over true values</small></span>
+        </a>
+        <div class="connection" aria-hidden="true"></div>
+        <a href="#optimizer" class="node core">
+          <svg viewBox="0 0 24 24"><path d="M3 4v16h18M6 6c4 0 2 10 14 10"/><circle cx="10" cy="11" r="1.6"/><circle cx="20" cy="16" r="1.6"/></svg>
+          <span>Parameter updates<small>Joint MAP · L-BFGS-B</small></span>
+        </a>
+        <div class="return" aria-hidden="true"><span>Repeat</span></div>
+      </div>
+      <div class="connection" aria-hidden="true"></div>
+      <a href="#results" class="node core">
+        <svg viewBox="0 0 24 24"><path d="M15 3H5v18h14V7l-4-4v5h4M9 14l2 2 5-5"/></svg>
+        <span>Fit result<small>Estimates &amp; diagnostics</small></span>
+      </a>
+      <div class="fork connection" aria-hidden="true"><span>Next steps</span></div>
+      <div class="map-outputs">
+        <a href="#predict" class="node">
+          <svg viewBox="0 0 24 24"><path d="M3 19 21 5M6 10v.1M11 16v.1M15 5v.1"/><circle cx="18" cy="13" r="2.5"/></svg>Predict
+        </a>
+        <a href="#intervals" class="node">
+          <svg viewBox="0 0 24 24"><path d="M4 7v10M20 7v10M4 12h5m6 0h5"/><circle cx="12" cy="12" r="3"/></svg>Intervals
+        </a>
+        <a href="#compare" class="node">
+          <svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 6h10v4H7zM7 14h14v4H7z"/></svg>Compare
+        </a>
+      </div>
+    </div>
+
+    <article class="stages" aria-label="Walkthrough">
+      <div class="step-bar">
+        <span id="progress" aria-live="polite"></span>
+        <div>
+          <button id="show-map" type="button">Flowchart</button>
+          <button id="previous" type="button" aria-label="Previous step"><svg viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+          <button id="next" type="button">Next <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+        </div>
+      </div>
+      <noscript>Enable JavaScript to select observations and replay the fit. All nine explanations and source listings are available below.</noscript>
+      <section id="measurements" data-source="model.fit model.Model._prepare data.Observations.read data._widths data._error">
+        <h2>What does AstraFit observe?</h2>
+        <p>Each dot is one row. The true fraction x₃ must lie between 0 and 1, yet four readings fall below 0 and one exceeds 1. AstraFit keeps all five because the instrument has measurement error.</p>
+        <figure>
+          <div class="plot-title"><strong>Measured y vs. measured x₃</strong><button id="outside" type="button">Next outside range</button></div>
+          <svg id="scatter" class="chart" role="img" aria-label="All 240 measurements. Five x₃ readings lie outside the allowed range. Use the observation input or select a point."></svg>
+          <figcaption><span class="key observed">Selected row</span><span class="key outside">Outside [0, 1]</span><span>Choose any dot to follow it.</span></figcaption>
+        </figure>
+        <div class="values" id="observed-values" aria-live="polite"></div>
+        <p>In the <a href="examples/synthetic_data.csv" download>sample CSV</a>, x₁ has no reported error, x₂ has a symmetric width, and x₃ and y each have two widths. The simulation’s <code>y_true</code> column is reserved for checking the example.</p>
+        <details>
+          <summary>How the parser reads error bars</summary>
+          <p><code>Model._prepare</code> resolves the equation names and passes the relevant columns to <code>Observations.read</code>. An explicit <code>errors=</code> entry takes priority. Otherwise a complete <code>_std_minus</code> and <code>_std_plus</code> pair overrides <code>_std</code> for that row. Two zeros mean exact. One missing side or just one zero raises an error.</p>
+          <p>Widths describe <em>true minus measured</em>. A negative residual uses the minus width. Nonzero measurement covariance requires positive symmetric errors for both cells and a positive definite correlation matrix. See <a href="api.html#inputs">input formats</a>.</p>
+        </details>
+      </section>
+
+      <section id="equation" data-source="model.fit model.Model.fit symbolic.Formula.__init__ symbolic._parse symbolic.Formula.affine symbolic.parameterize">
+        <h2>Which quantities are unknown?</h2>
+        <p>You supply the form of the relation. AstraFit estimates its coefficients and the extra spread in y that remains after accounting for measurement errors.</p>
+        <div class="equation-box">
+          <div class="math-line">f(x) = (<b>a</b> + <b>b</b>x₁) exp(−<b>c</b>x₂²) + <b>d</b>x₃</div>
+          <span>True response = f(x) + a Gaussian deviation with standard deviation σ</span>
+        </div>
+        <p>The first term is largest at x₂ = 0 for the fitted positive amplitudes. The exact switch x₁ changes that amplitude. The last term adds a linear effect of the unknown true x₃. The bound <strong>c ≥ 0</strong> prevents the exponential from growing with |x₂|.</p>
+        <pre class="python"><code>import astrafit as af
+import pandas as pd
+
+data = pd.read_csv("examples/synthetic_data.csv")
+equation = "(a + b*x_1) * exp(-c*x_2**2) + d*x_3"
+result = af.fit(
+    equation, data,
+    constraints={"x_3": (0, 1)},
+    bounds={"c": (0, None)},
+    integration="quadrature",
+)</code></pre>
+        <p>Run this from the project root with AstraFit installed. <code>af.fit</code> builds a <code>Model</code>. Its parser matches names against the columns, so a, b, c and d become free coefficients. The response defaults to y.</p>
+        <details>
+          <summary>How AstraFit handles names and simplification</summary>
+          <p>The parser accepts a restricted set of operators and functions. It uses SymPy for algebra and preserves sensitive operations such as division where cancellation might hide a singularity. The input tree has 17 nodes before simplification. Missing indexed predictors such as <code>x_4</code> raise an error, but a misspelled ordinary name can become a coefficient. The <a href="index.html">fit builder</a> declares the names explicitly.</p>
+          <p>For equations from a search, <code>parameterize=True</code> turns eligible numeric constants into adjustable coefficients. With <code>tie=True</code> repeated values can share a coefficient. See <a href="domains.html#symbolic-equations-and-search-templates">search templates</a>.</p>
+        </details>
+      </section>
+
+      <section id="predictors" data-source="engine.Regression.__init__ engine.Regression.gaussian engine.Regression.hosts data.limits support.prepare support.FixedRule.integrate population.GaussianMixture.components">
+        <h2>Where could the true x₃ be?</h2>
+        <p>Combine the measured predictors and their error bars with a population model, then restrict the true fraction to [0, 1]. The bars show how much weight each possible range receives at the fitted parameters.</p>
+        <figure>
+          <div class="plot-title"><strong>Weight by true x₃</strong><span class="row-id"></span></div>
+          <svg id="distribution" class="chart" role="img"></svg>
+          <figcaption><span class="key observed">Measurement</span><span class="key latent">Estimated mean</span><span>Bin width 0.02</span></figcaption>
+        </figure>
+        <p id="latent-description" class="finding" aria-live="polite"></p>
+        <p>Of the three predictors, x₂ and x₃ have measurement errors. The model assumes their true values follow a joint Gaussian before the physical cut. AstraFit fits two means, two widths and one correlation shared across the sample. It averages over possible true inputs for each row, so it can account for 480 unknown values with five population parameters.</p>
+        <details>
+          <summary>Population, exact values and physical support</summary>
+          <p>Training means and standard deviations set numerical coordinates. For a Gaussian population with covariance T and measurement covariance S, the conditional center is x − S(T + S)⁻¹(x − μ) before cuts and split-error corrections. The equation still uses physical units. A zero-width cell fixes that coordinate for the row. A predictor that is always exact bypasses this population entirely.</p>
+          <p><code>constraints</code> limits true inputs or linear combinations. <code>bounds</code> limits coefficients. Exclusions remove open intervals. A Boolean domain can further restrict the allowed region. These restrictions change the population’s normalizing probability. A <a href="observation.html#calibrated-predictor-mixtures">fixed Gaussian mixture</a> combines component masses using the supplied weights. See <a href="domains.html#physical-support-for-true-predictors">physical support</a>.</p>
+        </details>
+      </section>
+
+      <section id="likelihood" data-source="engine.Regression.evaluate engine.Regression._component engine.Regression.tangent integration.nodes integration.proposals integration.response_logpdf engine.Regression._response">
+        <h2>How likely is this row?</h2>
+        <p>At each plausible pair of true x₂ and x₃ values, evaluate the equation and ask how well the observed y agrees. Average those response densities with the predictor weights, then take the logarithm.</p>
+        <div class="math-box">
+          <div class="plot-title"><strong>Log densities for the quadrature fit</strong><span class="row-id"></span></div>
+          <div id="densities"></div>
+        </div>
+        <p>The <strong>joint</strong> term scores the whole row. The <strong>conditional</strong> term scores y given the measured predictors. Reversing the sign of the conditional term gives the row’s negative log likelihood (<code>nll</code>). A continuous density can exceed one, so NLL can be negative.</p>
+        <details>
+          <summary>Derive the three terms from the same integrals</summary>
+          <p>Let H be the allowed region, p the population density, Lₓ the predictor measurement likelihood and Lᵧ the response likelihood including intrinsic scatter. All three integrals run over true predictors in H.</p>
+          <div class="math-line">A = ∫<sub>H</sub> p &nbsp; B = ∫<sub>H</sub> p Lₓ &nbsp; C = ∫<sub>H</sub> p Lₓ Lᵧ</div>
+          <p>Dividing by A normalizes the population after the cut. The joint density is C/A and the predictor density is B/A. Dividing one by the other gives C/B. The forecast averages using the weights of B, before observing y.</p>
+          <p>AstraFit integrates the two halves of a split-normal y error against Gaussian scatter analytically. For a response limit, it uses the event probability. A robust model mixes a wider scatter component into the density. See <a href="method.html#gaps-and-callable-support">the derivation</a> and <a href="observation.html">observational extensions</a>.</p>
+        </details>
+        <h3>Quadrature or tangent?</h3>
+        <p>With the same data, the two settings fit slightly different models of the curve. Switch between the recorded runs.</p>
+        <div class="switch" role="group" aria-label="Integration setting">
+          <button type="button" data-method="0" aria-pressed="true">Quadrature</button>
+          <button type="button" data-method="1" aria-pressed="false">Tangent</button>
+        </div>
+        <p id="method-result" aria-live="polite"></p>
+        <details>
+          <summary>When does the engine need samples?</summary>
+          <p>Exact inputs go straight into the equation. With Gaussian errors, a relation affine in the uncertain inputs can often be integrated analytically, including a single interval. For a nonlinear relation, the default tangent uses a first-order expansion. Direct quadrature evaluates the original curve.</p>
+          <p>Both runs here use 512 scrambled Sobol points per row, because x₃ has split errors. A Gaussian proposal uses the wider side, draws inside the allowed interval, then corrects the weights for the actual side. Reusing the grid keeps trial objectives comparable. Multiple bounds or a split or censored response with a bound can also require numerical integration. Gaps and domain callbacks require quadrature mode. See <a href="method.html#integration">integration</a>.</p>
+        </details>
+      </section>
+
+      <section id="optimizer" data-source="model.Model._fit model._solve inference.Problem.start inference.Problem.decode inference.Problem.objective inference.Problem.prior_cost inference.Problem.solve">
+        <h2>How does the fit improve?</h2>
+        <p>Least squares supplies a starting point. Each update then changes the coefficients, intrinsic scatter and predictor population together. The optimizer repeatedly scores all 240 rows.</p>
+        <figure>
+          <div class="plot-title"><strong>Negative log posterior</strong><output id="objective" for="iteration"></output></div>
+          <svg id="path" class="chart" role="img" aria-label="Objective falls from 320.65 after prefit to 301.31 at convergence"></svg>
+          <label class="replay" for="iteration"><span id="iteration-label"></span><input id="iteration" type="range" min="0" max="19" value="19"></label>
+          <div class="values" id="parameters"></div>
+        </figure>
+        <p>Move the slider back to the prefit. Its root mean square residual of 0.193 includes several noise sources. After accounting for measurement errors in the predictors and response, the fitted intrinsic scatter is 0.110.</p>
+        <p>For maximum a posteriori estimation (MAP), the loss is the negative sum of joint log densities plus the negative log prior. Maximum likelihood (ML) omits the priors. PyTorch differentiates the loss in double precision. SciPy’s bounded L-BFGS-B optimizer uses the gradients to choose each update.</p>
+        <details>
+          <summary>What are the ten optimizer coordinates?</summary>
+          <p>Four coefficients, log scatter, two standardized population means, two log widths and a correlation coordinate make ten. Exponentiating log scatter keeps it positive. The default priors include normals with SD 10 centered at zero for the coefficients, truncated at any bounds, and a normal on log scatter with mean ln(0.4) and SD 1. The population has reference-based priors and an LKJ(2) correlation prior.</p>
+          <p>The mode is defined in log scatter. A prior on physical scatter needs a change of variables. Near the measurement floor, try <code>result.sensitivity(...)</code> to see how much the answer depends on the prior. Exact detections that a model can interpolate may lead to an unbounded likelihood near zero. See <a href="method.html#weakly-identified-scatter">weak scatter</a>.</p>
+        </details>
+        <details>
+          <summary>Starts, stopping and device choice</summary>
+          <p>With bounds, the prefit uses feasible reference points. The search rescales coefficient steps using the equation’s derivatives. The default is one start, with a retry on failure. With more starts, converged candidates take priority, then the smallest objective. The solver must report success and its maximum projected gradient must be below 0.01.</p>
+          <p>This trace ran on CPU. With <code>device="cuda"</code> the likelihood and derivatives move to the selected GPU. SciPy still directs the search on the CPU. See <a href="method.html#device-execution">device execution</a>.</p>
+        </details>
+      </section>
+
+      <section id="results" data-source="model.FitResult.__init__ inference.regular_logdet model.FitResult.check_integration model.FitResult.sensitivity _summary.format_summary">
+        <h2>What did AstraFit recover?</h2>
+        <p>The generator used intrinsic scatter 0.120 in y units. The fit estimates <strong>0.10972</strong> with a local standard error of <strong>0.01499</strong>. The true values below were withheld from fitting.</p>
+        <table>
+          <thead><tr><th>Parameter</th><th>Simulated</th><th>MAP fit</th><th>Local SE</th></tr></thead>
+          <tbody id="estimates"></tbody>
+        </table>
+        <p>The optimizer converged in 19 iterations. All four coefficient directions were distinguishable at the fitted values. No fit warnings were raised. The least efficient row had about 268 effective integration points out of 512.</p>
+        <pre class="python"><code>print(result.summary())
+print(result.diagnostics)
+print(result.check_integration())</code></pre>
+        <p>With 1,024 points and seeds 42 and 73, the largest change in any measured mean was 0.000847. <code>check_integration</code> holds the fitted parameters fixed. To test a change in the estimates, refit with the new settings.</p>
+        <details>
+          <summary>When can I trust local errors?</summary>
+          <p>The Hessian measures curvature near the optimum. AstraFit inverts the full 10 × 10 matrix before retaining the five response parameters. It rescales the log-scatter row and column to physical units. Local standard errors come from the square roots of the diagonal. They describe one mode and omit numerical integration and equation selection uncertainty.</p>
+          <p>A boundary, singular curvature or an unsuccessful search can make local errors unavailable even when fitted values exist. Check rank, weak directions and warnings. Integration weights with effective count below 10% of the grid and tangent discrepancies above 0.25 predicted SD prompt further checks. See <a href="api.html#inference-and-diagnostics">diagnostics</a>.</p>
+        </details>
+      </section>
+
+      <section id="predict" data-source="model.FitResult.predict model.FitResult._predict engine.Regression._report population.combine_reports sampling.Draws.predictive_interval">
+        <h2>What would the instrument read?</h2>
+        <p>The fitted equation predicts the mean true response. Asymmetric errors shift the expected reading. The actual y is useful for scoring the prediction and plays no role in the predictor weights at fixed parameters.</p>
+        <figure>
+          <div class="plot-title"><strong>Response in y units</strong><span class="row-id"></span></div>
+          <svg id="forecast" class="chart" role="img"></svg>
+          <figcaption>The horizontal interval spans one measured standard deviation on each side of the expected reading.</figcaption>
+        </figure>
+        <p id="prediction" class="finding" aria-live="polite"></p>
+        <p>Here y has widths 0.10 and 0.05. With the true-minus-measured convention, the mean shift is √(2/π) × (0.10 − 0.05) = <strong>+0.03989</strong>. Symmetric errors would give a shift of zero.</p>
+        <details>
+          <summary>Predict at new measurements</summary>
+          <p>Provide the new error bars with the predictors. The training scale is reused and y can be omitted. The returned <code>measured_sd</code> combines predictor uncertainty, intrinsic scatter and the supplied response noise at fixed fitted parameters. To include parameter uncertainty use <a href="sampling.html#draw-summaries-and-predictions">predictive intervals from draws</a>.</p>
+          <pre class="python"><code>new = {"x_1": [1], "x_2": [0.5], "x_3": [0.4]}
+forecast = result.predict(
+    new, errors={"x_2": 0.07, "x_3": (0.05, 0.10), "y": (0.10, 0.05)}
+)
+print(forecast)</code></pre>
+        </details>
+      </section>
+
+      <section id="intervals" data-source="sampling.sample_posterior sampling._chain sampling._scatter_proposal sampling._scatter_step sampling._diagnose sampling.bootstrap sampling.Draws.intervals">
+        <h2>How uncertain are the estimates?</h2>
+        <p>The fit reports local errors. Two optional methods give intervals for the specified equation. These are separate Python calls after fitting.</p>
+        <div class="switch" role="group" aria-label="Interval method">
+          <button type="button" data-interval="posterior" aria-pressed="true">Joint posterior</button>
+          <button type="button" data-interval="bootstrap" aria-pressed="false">Pairs bootstrap</button>
+        </div>
+        <div id="posterior">
+          <h3>What changed in v1.2.2?</h3>
+          <p>Starting from a converged MAP fit, the default <code>blocked</code> sampler makes two proposals per iteration when scatter is free.</p>
+          <ol>
+            <li><strong>Joint move.</strong> Propose all coordinates together. The chain chooses an independent Student-t proposal 70% of the time and a local Gaussian walk otherwise.</li>
+            <li><strong>Scatter move.</strong> Even if the joint move was rejected, propose a new log scatter alone. A slice through the MAP guides the proposal. The acceptance test uses the current full posterior and corrects for the proposal density.</li>
+          </ol>
+          <p>Fixed scatter skips the extra move. <code>mixed</code> replays v1.2.1 behavior and <code>random_walk</code> uses the earlier local proposal. Joint and scatter acceptances are counted separately.</p>
+          <pre class="python"><code>draws = result.sample_posterior()
+print(draws.diagnostics)
+if draws.diagnostics["converged"]:
+    print(draws.intervals())</code></pre>
+          <p>Defaults are four chains, each with 500 warmup steps and 1,000 retained draws. Check for split R̂ above 1.01, bulk or tail effective sample size below 400 and joint acceptance outside 10–80%. The interval method can still return quantiles after a warning.</p>
+        </div>
+        <div id="bootstrap">
+          <h3>What changes if the sample changes?</h3>
+          <p>The pairs bootstrap draws complete rows with replacement, keeping measurements, widths and censoring labels together. Each resample gets a fresh fit using the original estimator. The default is 500 refits.</p>
+          <pre class="python"><code>draws = result.bootstrap()
+print(draws.diagnostics)
+print(draws.intervals())</code></pre>
+          <p>Failed or unconverged fits are excluded. Check how many survived and whether fits reached a boundary before interpreting the remaining quantiles. Frequent failures can distort the percentile interval.</p>
+        </div>
+        <p>Neither route repeats equation selection. For a new observation, simulate a signal, add intrinsic scatter for a true response, then instrument noise for a measured one. See the <a href="sampling.html">sampling guide</a>.</p>
+      </section>
+
+      <section id="compare" data-source="selection.EquationLibrary.fit model.Model._cv model._metrics selection.rank selection.EquationLibrary.nested_validate selection.EquationLibrary.from_pysr _checkpoint.restore">
+        <h2>Which equation predicts better?</h2>
+        <p>Replace the exponential term with a quadratic, <code>a + b*x_1 - c*x_2**2 + d*x_3</code>. Fit both equations on the same three training splits. Each fit sees 160 rows and predicts 80 held-out rows.</p>
+        <table>
+          <thead><tr><th>Equation</th><th>CV RMSE</th><th>CV NLL</th><th>BIC</th></tr></thead>
+          <tbody id="scores"></tbody>
+        </table>
+        <p id="fold" class="finding" aria-live="polite"></p>
+        <p>Lower is better for all three columns. The exponential predicts this simulated dataset more accurately. Cross-validation (CV) reports root mean squared error (RMSE) in y units and mean negative log likelihood (NLL), which also considers predictive spread. Censored rows contribute to NLL while RMSE uses detections only. The Bayesian information criterion (BIC) penalizes complexity using the full sample.</p>
+        <details>
+          <summary>Why the full-data fit runs four optimizations</summary>
+          <p>With the default <code>statistics=True</code>, joint MAP supplies the estimates. Predictor-only MAP supplies a baseline. Their Laplace log evidences give conditional log evidence of −321.609 − (−352.169) ≈ 30.560. Default population prior references come from the training data, so this is an empirical Bayes comparison.</p>
+          <p>Separate joint and predictor-only ML fits give a deviance of −112.033 from twice the difference in negative log likelihoods. Shared population parameters cancel from the penalty, leaving k = 5. Adding 2k gives AIC −102.033. Adding k ln(240) instead gives BIC −84.630. BIC uses all rows. Raw joint likelihoods are unsuitable for comparing different predictor sets. See <a href="method.html#ranking-different-equations">comparison scores</a>.</p>
+        </details>
+        <details>
+          <summary>What if the equations came from a search?</summary>
+          <p><code>EquationLibrary.from_pysr</code> imports existing candidates and turns numeric expressions into templates. Check imported predictions and simplify duplicates before fitting. The library can use threads or resume verified, converged fits from checkpoints. Review <code>failures</code> and <code>cv_failures</code> before ranking.</p>
+          <p>These folds test two fixed equations. Discovering them on the full sample would expose validation rows to the search. Repeat discovery and tuning within training splits and reserve the outer rows for evaluation with <a href="comparison.html#estimate-performance-after-selection">nested validation</a>.</p>
+        </details>
+        <p><a href="guide.html#rate-models">Reproduce this comparison</a> · <a href="index.html">Build your own fit</a></p>
+      </section>
+    </article>
+  </div>
+  <p class="provenance">Recorded locally with AstraFit 1.2.2 on CPU using the <a href="examples/generate_data.py" download>synthetic example</a>. Changing the observation displays saved values from the same run. <a href="examples/getting_started.ipynb" download>Download notebook</a></p>
+</main>

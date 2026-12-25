@@ -5,6 +5,9 @@ include docs/assets/astrafit-walkthrough.gif docs/assets/astrafit-walkthrough.mp
 recursive-include examples *.py *.ipynb *.csv
 recursive-include tests *.py
 include website/build_docs.py website/check_docs.py website/builder.html website/check.cjs website/README.md
+include website/flow.html website/trace_example.py
+include website/learn.html website/record_lesson.py
+include website/options.html website/decisions.html website/catalog.py website/api_notes.py website/fit_notes.py website/probe_routes.py
 recursive-include website/static *.js *.css
 prune .local
 prune website/dist

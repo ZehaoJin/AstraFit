@@ -94,7 +94,7 @@ function setupDocs(sections) {
     const q = input.value.trim();
     const terms = q.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
     const matches = q ? searchDocs(sections, q) : sections.filter(s =>
-      ["install", "build-equation", "load-data", "fitting", "results", "rate-models"].includes(s.url.split("#")[1]));
+      ["install", "build-equation", "load-data", "fitting", "results", "rate-models", "measurements"].includes(s.url.split("#")[1]));
     // Build the pattern only from letters and digits, keeping API names together.
     const phrase = terms.join("[\\s._-]+");
     const parts = [...terms].sort((a,b) => b.length-a.length).join("|");

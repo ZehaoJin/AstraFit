@@ -1,0 +1,112 @@
+<main class="inside choices">
+  <div class="intro">
+    <div><h1>Automatic decisions</h1>
+      <p>Change the inputs to see which calculation AstraFit chooses. Each path was checked against the v1.2.2 engine.</p>
+    </div>
+  </div>
+  <div class="decision-layout" id="routing">
+    <div class="panel experiment">
+      <h2>Set up a case</h2>
+      <div class="presets-row" role="group" aria-label="Example settings">
+        <button type="button" data-case="gaussian|gaussian|nonlinear|none|omitted">Symmetric errors</button>
+        <button type="button" data-case="split|gaussian|nonlinear|none|omitted">Split errors</button>
+        <button type="button" data-case="mixed|limit|affine|one|omitted">Mixed rows</button>
+        <button type="button" data-case="gaussian|gaussian|affine|gap|omitted">One gap</button>
+        <button type="button" data-case="gaussian|gaussian|affine|domain|tangent">Conflicting settings</button>
+      </div>
+      <a href="#decision-path" class="mobile-outcome"></a>
+      <div class="scenario">
+        <label>Predictor errors
+          <select id="case-x">
+            <option value="exact">Both predictors exact</option>
+            <option value="gaussian" selected>Symmetric in every row</option>
+            <option value="split">Asymmetric x in every row</option>
+            <option value="mixed">Asymmetric x in one row</option>
+          </select>
+        </label>
+        <label>Response measurements
+          <select id="case-y">
+            <option value="gaussian">Symmetric detections</option>
+            <option value="split">Asymmetric detections</option>
+            <option value="limit">One upper limit</option>
+          </select>
+        </label>
+        <label>Equation
+          <select id="case-curve">
+            <option value="affine">Affine · x + 0.5z</option>
+            <option value="nonlinear" selected>Nonlinear · x² + 0.5z</option>
+          </select>
+        </label>
+        <label>Physical limits on true values
+          <select id="case-support">
+            <option value="none">None</option>
+            <option value="one">One bound · |x| ≤ 1</option>
+            <option value="two">Two bounds · |x|, |z| ≤ 1</option>
+            <option value="gap">Exclude −0.2 &lt; x &lt; 0.2</option>
+            <option value="domain">Domain · x² + z² ≤ 1</option>
+          </select>
+        </label>
+        <label>Integration request
+          <select id="case-request">
+            <option value="omitted">Omit the argument</option>
+            <option value="tangent">Explicit tangent</option>
+            <option value="quadrature">Explicit quadrature</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="panel decision-result">
+      <h2>What AstraFit does</h2>
+      <div aria-live="polite" aria-atomic="true" id="decision-path"></div>
+      <div class="entry-links"><a href="options.html#fit-integration">Integration options</a>
+        <a href="flow.html#likelihood">Worked likelihood</a>
+        <a href="method.html#integration">Math</a></div>
+    </div>
+  </div>
+  <details class="test-cases">
+    <summary>How the 360 cases were checked</summary>
+    <p>For each combination, the offline generator passed four synthetic rows through <code>Model._prepare</code> and <code>Regression</code>. It recorded the integration setting, row grouping, grid and equation calls at one trial point with scatter 0.2. The page looks up those paths. It does not optimize parameters or evaluate your data.</p>
+    <p>When predictors are noisy, z has width 0.15. Symmetric x and y widths are 0.10 and split widths are (0.10, 0.20). A single asymmetric x and an upper limit both occur on the first row when selected. The other rows are detections. The exact case uses values inside all the allowed regions. These cases illustrate the routing rules for the options shown.</p>
+    <p>More complex regions can combine exclusions and linear contrasts. If adding exclusions makes projections dependent, a fixed proposal can also be used. See the <a href="domains.html#numerical-checks">numerical checks</a> for support and effective sample limits.</p>
+  </details>
+  <div class="rules">
+    <h2>Other automatic choices</h2>
+    <p>Some decisions change the calculation. Others only produce a warning or reject a particular input.</p>
+    <details id="builder-defaults">
+      <summary>Python defaults and the fit builder</summary>
+      <p><code>af.fit(equation, data)</code> fits one response named y with MAP on CPU. It uses a full Gaussian population for noisy predictors, free scatter, a least-squares prefit, one start and up to 600 optimizer iterations. Comparison statistics are enabled. Validation, sampling and bootstrap require a separate request.</p>
+      <p>The <a href="index.html">fit builder</a> specifies coefficient names and enables <code>strict_names=True</code>. The notebook preset supplies a physical limit on x₃, a lower bound on c and direct quadrature. The Python defaults infer coefficient names, impose no bounds and normally use tangent mode. In the builder, entering gaps or comparisons selects quadrature and clearing both restores the previous choice.</p>
+      <p>The same seed field in the builder supplies optional sampling and bootstrap calls. Python exposes separate seeds for those calls and a separate <code>random_state</code> for validation. <a href="options.html#api-fit">See the Python signature</a>.</p>
+    </details>
+    <details id="input-rules">
+      <summary>Names, missing errors and measurement covariance</summary>
+      <p>A name present in the table becomes a predictor unless declared as a coefficient. Ordinary unknown names are fitted. Missing indexed predictors such as x_3 raise an error. Explicit parameter names or strict mode catch misspellings. An explicit error entry wins over paired widths, then symmetric widths, then zero if the column is absent. Only a complete pair is usable.</p>
+      <p>Any positive width activates the predictor column. A zero-width cell in that column still pins the true value for its row. An entirely exact predictor stays outside the population fit. New data cannot introduce uncertainty on a predictor trained as exact. A nonzero measurement covariance requires two positive, symmetric widths. <a href="options.html#fit-errors">Inspect input rules</a>.</p>
+    </details>
+    <details id="prior-rules">
+      <summary>Priors, training scales and fixed parameters</summary>
+      <p>With free scatter, MAP resolves <code>scatter_prior=None</code> to a lognormal prior with median 0.4 and log SD 1. ML drops prior terms. Fixed scatter removes its prior and optimization coordinate. A fixed value of zero requires positive response errors for all observed rows and rules out robust scatter. If exact detections can be interpolated, the screen can reject ML or named half-Cauchy fits and withhold ML scores under lognormal MAP.</p>
+      <p>Training predictor means and sample SDs set the default reference scales. A supplied fixed Gaussian mixture is reordered by predictor name. Physical cuts reweight components by surviving probability. Bounds automatically truncate and renormalize normal coefficient priors. A custom prior must include its own normalization. <a href="options.html#fit-scatter-prior">Inspect scatter choices</a>.</p>
+    </details>
+    <details id="solver-rules">
+      <summary>Starting values, retry behavior and devices</summary>
+      <p>The initial coefficient is 1 where it lies strictly inside the bounds. Otherwise AstraFit uses the midpoint or steps one unit inside a single limit. A successful prefit can replace user starts. Scatter starts at the larger of the residual RMS and 0.1 times the prior median. A failed single-start solve gets a retry with reset scatter and correlation coordinates. With several starts, converged solutions take precedence and the lowest objective wins.</p>
+      <p>No free parameters means no numerical search. The CPU default stays in effect even with an available GPU. Explicit <code>cuda</code> resolves the current GPU. Unavailable devices raise an error. <a href="options.html#fit-starts">Inspect optimizer options</a>.</p>
+    </details>
+    <details id="warning-rules">
+      <summary>Warnings, withheld errors and comparison scores</summary>
+      <p>A tangent discrepancy above 0.25 predicted SD or an integration effective count below 10% of the requested points prompts a warning. Neither warning changes the method or increases the grid. Fixed domain rules require at least four effective samples in both integrals. A condition number above one million or a deficient coefficient rank prompts an identifiability warning.</p>
+      <p>Solver failure, a boundary or invalid curvature can suppress local standard errors and evidence. When <code>statistics=True</code>, MAP can add a predictor-only MAP fit and two ML fits for conditional evidence, AIC and BIC. With entirely exact predictors, the predictor-only terms are zero. <a href="options.html#api-fitresult-check-integration">Check integration</a> at fixed parameters or <a href="options.html#api-fitresult-sensitivity">refit scenarios</a>.</p>
+    </details>
+    <details id="sampling-rules">
+      <summary>Posterior moves, bootstrap failures and predictive intervals</summary>
+      <p>Calling <code>sample_posterior()</code> starts the blocked sampler on a converged MAP fit with free parameters. v1.2.2 adds a log-scatter move after every joint attempt only when scatter is free. The default is four chains with 500 warmup and 1,000 retained draws each. Warnings do not extend the chains. Check diagnostics before requesting intervals.</p>
+      <p>Bootstrap resamples whole rows and excludes failed or unconverged refits. Successful boundary fits remain with a warning. <code>predictive_interval()</code> defaults to measured responses, including instrument noise before censoring. <a href="options.html#stage-intervals">Explore interval methods</a>.</p>
+    </details>
+    <details id="validation-rules">
+      <summary>Validation, ranking and search imports</summary>
+      <p>Integer folds are assigned by a seeded permutation. Calling <code>Model.cross_validate</code> uses ordinary fit statistics by default. <code>fit(cv=...)</code>, <code>FitResult.cross_validate</code> and <code>Results.cross_validate</code> skip auxiliary scores in the folds unless requested separately. Calibration of a symbolic penalty needs MAP fold evidence.</p>
+      <p>PySR import simplifies numeric templates automatically. Ranking drops failed and nonfinite candidates by default and breaks ties by complexity. BIC is minimized. Only log evidence, its conditional alias and log likelihood default to maximization. Callables default to minimization. With checkpointing enabled, verified full fits can be restored. Validation folds are recomputed. <a href="options.html#stage-compare">Explore model comparison</a>.</p>
+    </details>
+  </div>
+</main>

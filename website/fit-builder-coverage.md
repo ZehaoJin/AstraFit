@@ -1,0 +1,45 @@
+# Fit Builder coverage for AstraFit 1.2.2
+
+The [Fit Builder](dist/index.html) generates a Python script for one equation. The CSV header preview in [Fit options](dist/index.html#fit-options) shows which columns the script reads. The tables cover all 34 optional keywords of `af.fit`. The equation and data are required inputs.
+
+## Which settings require Python?
+
+| Keyword | When to edit the script |
+|---|---|
+| `reference` | Supply the center and scale for each noisy predictor’s population prior. This is useful when you have an external calibration or a constant noisy column. |
+| `eta` | Change the LKJ prior on correlations in a fitted predictor population. Its default shape is 2. Larger values favor weaker population correlations. |
+| `parameterize`, `tie` | Convert numeric literals in a search equation into fitted coefficients and control whether repeated magnitudes share a coefficient. Remove the explicit `parameters` argument when using `parameterize=True`. |
+
+For example, `reference={"x": (0.5, 0.25)}` sets a population prior. The separate measurement option `correlations={("x", "y"): 0.4}` describes how the errors of the two readings vary together within each row. Omitted measurement pairs default to zero covariance.
+
+## Which choices are limited?
+
+| Keyword | Fit Builder | Additional Python choices |
+|---|---|---|
+| `errors` | Under [Error sources](README.md#choose-error-sources), choose **Default CSV columns** or **Custom CSV columns** for symmetric, asymmetric or mixed errors. **Constant** sets symmetric or asymmetric widths for every row. | Pass vectors or two-column arrays directly in memory. |
+| `correlations`, `covariance` | Set a constant or name a CSV column for a measurement pair. | Pass arrays directly in memory. Nonzero covariance needs symmetric, positive error widths for that row. The noisy covariance matrix must be positive definite. |
+| `censoring` | Supply a CSV column of response event labels. | Pass labels in memory. |
+| `parameters`, `strict_names` | Declares the coefficients explicitly and sets `strict_names=True`. | Allow parameter inference and choose how to handle undeclared names. |
+| `initial` | Set [starting values](README.md#choose-coefficient-starting-values) by coefficient name or leave them blank for defaults. The optional least-squares prefit can refine either choice. | Pass a vector in free-parameter order. |
+| `constraints`, `domain` | [Enable rules independently](README.md#restrict-the-predictor-domain) to set individual predictor limits or combine comparisons with AND or OR. Comparisons select quadrature. | Supply `af.Bound` objects for weighted linear combinations or write a custom Boolean tensor function. |
+| `priors`, `scatter_prior` | Normal coefficient priors and lognormal or half-Cauchy scatter priors. | Supply custom normalized log densities with `af.Prior`. |
+| `scatter_median` | Set the prior scale for free scatter under MAP. | Under maximum likelihood, adjust this scale to change scatter initialization and numerical limits. |
+| `cv` | Use a preset or custom shuffled fold count, read [predefined fold labels](README.md#set-cross-validation-folds) from a CSV column or turn validation off. | Pass labels directly in memory. |
+
+## Other fit controls
+
+| Where to look | Keywords |
+|---|---|
+| Equation and coefficient settings | `target`, `fixed` |
+| [Limits, Gaps & Physical Domain](dist/index.html#physical-support) | `bounds`, `exclude` |
+| Fit options | `estimator`, `population`, `integration` |
+| Device, optimization and integration, including [preset and custom grid sizes](README.md#set-the-integration-grid) | `device`, `starts`, `max_iter`, `prefit`, `statistics`, `seed`, `samples` |
+| Outliers and intrinsic scatter | `robust`, `fixed_scatter`, `scatter_log_sd` |
+
+## Beyond a single fit
+
+- **Predictions and intervals.** The Builder can print fitted means and produce bootstrap or posterior intervals at supplied inputs. Use [Python](../docs/api.md#results) for a new dataset, full prediction reports, individual likelihoods, covariance tables or draw plots.
+- **Diagnostics and validation.** The Builder offers a residual plot, an integration check and a preset scatter-prior comparison. In Python, customize the integration grid and seeds, supply your own sensitivity scenarios or use `result.cross_validate(random_state=…, statistics=True)` for a different split seed and training-fold statistics.
+- **Several equations.** [Equation comparison](../docs/comparison.md) covers PySR imports, ranking, parallel fits, checkpoints and nested validation. A custom complexity value belongs to `af.Model`.
+
+The inventory comes from the [fit signature and model](../astrafit/model.py), [inference options](../astrafit/inference.py) and [website catalog](catalog.py). The [Builder markup](builder.html) and [script generator](static/builder.js) determine which settings reach the generated call.

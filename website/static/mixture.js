@@ -35,23 +35,7 @@ function mixtureCode(names) {
   if (covariances.length !== k || !covariances.every(m => Array.isArray(m) && m.length === d && m.every(vector)))
     throw Error("Mixture covariances must have shape ("+k+", "+d+", "+d+") with finite numbers.");
 
-  // Match the Python symmetry tolerance, then check for positive LDLᵀ pivots.
-  covariances.forEach((matrix, index) => {
-    const label = "Mixture covariance "+(index + 1);
-    const factor = matrix.map(() => []);
-    for (let i = 0; i < d; i++) {
-      for (let j = 0; j <= i; j++) {
-        const a = matrix[i][j], b = matrix[j][i];
-        if (Math.abs(a - b) > 1e-14 + 1e-12 * Math.min(Math.abs(a), Math.abs(b)))
-          throw Error(label+" must be symmetric.");
-        let value = (a + b) / 2;
-        for (let h = 0; h < j; h++) value -= factor[i][h] * factor[h][h] * factor[j][h];
-        factor[i][j] = i === j ? value : value / factor[j][j];
-        if (!Number.isFinite(factor[i][j]) || (i === j && value <= 0))
-          throw Error(label+" must be positive definite.");
-      }
-    }
-  });
+  covariances.forEach((matrix, index) => checkPositiveDefinite(matrix, "Mixture covariance "+(index + 1)));
 
   const literal = a => JSON.stringify(a).replaceAll(",", ", ");
   return [
@@ -62,4 +46,23 @@ function mixtureCode(names) {
     "        covariances="+literal(covariances)+",",
     "    )"
   ].join("\n");
+}
+
+// Match the Python symmetry tolerance, then check for positive LDLᵀ pivots.
+// Measurement correlations also have a lower limit on the smallest eigenvalue.
+function checkPositiveDefinite(matrix, label, floor=0) {
+    const d = matrix.length;
+    const factor = matrix.map(() => []);
+    for (let i = 0; i < d; i++) {
+      for (let j = 0; j <= i; j++) {
+        const a = matrix[i][j], b = matrix[j][i];
+        if (Math.abs(a - b) > 1e-14 + 1e-12 * Math.min(Math.abs(a), Math.abs(b)))
+          throw Error(label+" must be symmetric.");
+        let value = (a + b) / 2 - (i===j ? floor : 0);
+        for (let h = 0; h < j; h++) value -= factor[i][h] * factor[h][h] * factor[j][h];
+        factor[i][j] = i === j ? value : value / factor[j][j];
+        if (!Number.isFinite(factor[i][j]) || (i === j && value <= 0))
+          throw Error(label+" must be positive definite.");
+      }
+    }
 }

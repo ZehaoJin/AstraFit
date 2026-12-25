@@ -1,0 +1,78 @@
+/* Measurement experiment */
+#start {--orange:#bf510e;--green:#00824f}
+#start .chart-head h2 {display:block;font-size:clamp(1.02rem,1.4vw,1.17rem)}
+.ols-title {color:var(--orange)}
+.astra-title {color:var(--green)}
+#start .chart-head p:empty,.chart-panel>.chart-field>span {display:none}
+#start .chart-panel {gap:10px}
+.chart-panel>.chart-field {width:fit-content}
+.chart-panel .choose {background:#eef2f7}
+.chart-panel .choose button {padding:5px 13px;font-size:.845rem;min-height:29px}
+.chart-panel .choose button:last-child[aria-pressed=true] {color:var(--violet)}
+#start .control-head {margin-bottom:10px}
+#start .lab-controls {gap:9px}
+#start .chart-side .chart-field input {margin:0;height:19px}
+#start .chart-side .chart-field>span {margin-bottom:3px}
+.error-settings {display:grid;gap:7px;border-top:1px solid var(--rule);margin-top:4px;padding-top:13px}
+.error-settings label {display:grid;grid-template-columns:minmax(70px,1fr) minmax(142px,1.95fr);gap:5px;align-items:center}
+#start .error-settings label>span {margin:0;font-size:.86rem}
+.error-settings select {font-size:.85rem;padding:6px 24px 6px 9px;background-position:right 6px center}
+.error-settings select:disabled {color:var(--muted);background-color:#edf0f5;cursor:default}
+#start .lab-note {margin-top:12px;padding-top:11px;font-size:.89rem}
+.data-jump {margin-top:7px;padding:2px 0;font-size:.87rem;color:var(--accent);border:none;background:transparent}
+.data-jump:hover {text-decoration:underline}
+#start .chart-side {padding-block:14px}
+#start .lab-stats span {font-weight:600;color:var(--value)}
+/* Scientific explanation and companion data */
+.explain h3:first-child {margin-top:16px}
+.residual-plot {width:100%;margin:16px 0;padding:12px 13px 8px;background:var(--shade);border-radius:11px}
+.residual-plot svg {width:100%;height:auto;display:block;stroke:none;fill:none}
+.variance-note p {margin:10px 0}
+.variance-formula {background:#f0f8f7;color:var(--ink);text-align:center;font:1.28rem/1.45 Cambria,Georgia,serif;padding:11px;border-radius:8px}
+.tail-example,.limit-example {margin-top:24px;padding-top:6px;border-top:1px solid var(--rule)}
+.tail-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin:14px 0}
+.tail-grid label {min-width:0}
+.tail-grid label>span {margin-bottom:2px}
+.tail-example .snippet {margin:14px 0 21px}
+#start .reproduce:focus {outline:none}
+.data-preview {overflow-x:auto;max-width:100%;margin:16px 0 12px;border-radius:10px;border:1px solid var(--rule)}
+.data-preview table {width:100%;border-spacing:0;color:#353c5a;font: .91rem/1.5 var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+.data-preview th,.data-preview td {white-space:nowrap;padding:8px 15px}
+.data-preview thead th {font-weight:650;background:var(--shade);color:var(--ink)}
+.data-preview tbody th {color:var(--muted);font-weight:400}
+.data-preview tr>:first-child {text-align:left}
+.data-preview tbody :is(th,td) {border-top:1px solid #ebeff5}
+.data-preview tbody tr:hover {background:var(--tint)}
+.rep-actions {display:flex;align-items:center;gap:9px 12px;flex-wrap:wrap;margin:14px 0}
+.rep-actions a {padding:8px 12px;font-size:.91rem;border-radius:8px;color:var(--accent);background:var(--tint)}
+.rep-actions a:first-child {color:white;background:var(--accent)}
+.rep-actions [data-matching-builder] {background:transparent}
+.rep-actions a:hover {text-decoration:underline}
+#start .rep-meta {font-size:.9rem;color:var(--muted)}
+#start [data-warnings] {padding:12px 15px;background:#fff5e8;border-left:3px solid #d97a2c;font-size:.9rem;font-weight:450}
+@media(min-width:741px) and (max-width:1050px) {
+  #start [data-lab] {margin-top:13px}
+  #start .chart-panel {padding:14px 16px}
+  #start .chart-side {padding:12px 14px}
+  #start .lab-controls {gap:8px}
+  #start .lab-note {line-height:1.4}
+}
+@media(max-width:740px) {
+  #start .lab-controls {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:11px 20px}
+  .error-settings {grid-row:1/4;grid-column:2;border-top:0;padding-top:0}
+  #start .lab-note {margin-top:12px}
+  .data-preview th,.data-preview td {padding:7px 11px}
+  .data-preview table {font-size:.85rem}
+}
+@media(max-width:570px) {
+  #start .chart-panel {padding:14px 11px}
+  .chart-panel>.chart-field {width:100%}
+  #start .lab-controls {grid-template-columns:minmax(0,1fr)}
+  #start .error-settings {grid-column:1;grid-row:auto;border-top:1px solid var(--rule);padding-top:11px}
+  .tail-grid {grid-template-columns:minmax(0,1fr);gap:12px}
+  .data-preview th,.data-preview td {padding:6px}
+  .data-preview table {font-size:.79rem}
+  .rep-actions a {padding:8px 10px;font-size:.84rem}
+  .variance-formula {font-size:1.1rem}
+  .residual-plot {padding-inline:4px}
+}

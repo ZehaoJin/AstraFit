@@ -1,0 +1,15 @@
+.limit-example {container-type:inline-size;margin:22px 0}
+.limit-example>p {margin:10px 0 14px}
+.limit-demo,.limit-files {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(235px,1fr);gap:18px;margin:14px 0}
+.limit-demo {align-items:center;border-block:1px solid var(--rule);padding:15px 0}
+.limit-plot {display:block;width:100%;height:auto;stroke:none;fill:var(--muted);font-size:13px;text-anchor:middle}
+.limit-panel p {margin:9px 0 0;font-size:.9rem;line-height:1.45}
+.limit-panel .limit-chance {font-size:1.15rem;color:var(--blue);font-variant-numeric:tabular-nums}
+.limit-files {grid-template-columns:minmax(215px,1fr) minmax(0,2fr);gap:12px}
+.limit-files .snippet {margin:0}
+.limit-csv {border-radius:10px;background:var(--shade);border:1px solid var(--rule);padding:13px 15px;font-size:.89rem}
+.limit-csv pre {margin-top:14px;font:.85rem/1.61 var(--mono);overflow:auto;color:var(--ink)}
+@container (max-width:590px) {
+  .limit-demo,.limit-files {grid-template-columns:minmax(0,1fr)}
+  .limit-files .snippet pre {font-size:.8rem;padding:12px}
+}

@@ -1,10 +1,39 @@
+<style>
+  .guide-preview{background:#171831}
+  .guide-preview header,.guide-preview .intro,.guide-preview .settings,
+  .guide-preview .privacy,.guide-preview #use-code{display:none}
+  .guide-preview main{width:100%;padding:0}
+  .guide-preview .workspace{display:block}
+  .guide-preview .output{display:flex;flex-direction:column;position:static;height:100vh}
+  .guide-preview .source{display:grid;grid-template-rows:auto minmax(0,1fr);flex:1;min-height:0;border-radius:0}
+  .guide-preview .codebody{min-width:0;min-height:0}
+  .guide-preview .codebody pre{height:100%;max-height:none}
+  .guide-preview .codehead{gap:8px;flex-wrap:wrap}
+</style>
 <main>
   <div class="intro">
-    <div><h1>Fit builder</h1><p>Build your equation, choose settings and copy the Python code.</p></div>
+    <div>
+      <h1>Fit builder</h1>
+      <p id="builderIntro">Build your equation, choose settings and copy the Python code.</p>
+      <p id="guideIntro" hidden>
+        <strong>Your guide settings are loaded.</strong> <span id="guideModel"></span>
+        Match <code>x</code> and <code>y</code> to your column names and set the CSV path in <strong>Fit options</strong>.
+        <span id="guideTask"></span> Copy the script and run it in Python.
+      </p>
+      <p id="guideReturn" hidden>
+        <a id="applyBack" hidden>Apply changes to My fit and review in the guide →</a>
+        <span id="builderOnly" hidden>This setup uses Builder-only settings. Copy the script to keep your edits before returning to the guide.</span>
+      </p>
+      <p id="guideWarning" hidden>
+        This guide link needs review. The builder has left the equation blank.
+        <a href="flow.html#start">Review your choices in the guide</a> or set up the fit here.
+      </p>
+    </div>
     <div class="presets">
       <select id="template" aria-label="Equation template">
         <option value="example">Notebook example</option><option value="line">Linear model</option>
         <option value="quadratic">Quadratic model</option><option value="power">Power law</option><option value="blank">Blank equation</option>
+        <option id="guidedTemplate" value="guided" hidden disabled>My guide settings</option>
       </select>
       <button id="reset" title="Restore selected example" aria-label="Restore selected example"><svg viewBox="0 0 24 24"><path d="M4 10a8.1 8.1 0 1 1 1 7M4 4v6h6"/></svg></button>
     </div>
@@ -30,38 +59,82 @@
         <div id="formula" aria-label="Typeset equation"></div>
         <div id="notice" role="status"></div>
       </section>
-      <section id="variable-limits" data-search="Rename variables, choose roles and set physical constraints on true predictors and bounds on coefficients. Measurement errors can be exact, symmetric, asymmetric or mixed.">
-        <div class="between"><h2><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/></svg>Variables &amp; limits</h2><a href="api.html#inputs">Error formats</a></div>
-        <div class="grid labels"><span>Name</span><span>Role</span><span>Error bars</span><span>Min</span><span>Max</span></div>
+      <section id="variable-limits" data-search="Rename variables and choose roles. Measurement errors can be exact, symmetric, asymmetric or mixed.">
+        <div class="between"><h2><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/></svg>Variables</h2><a href="api.html#inputs">Error formats</a></div>
         <div id="variables"></div>
-        <p class="note">Limits constrain true predictor values or bound coefficients. Leave a limit empty for no bound.</p>
-        <details id="physical-support" data-search="v1.2.0 exclude open intervals gaps custom Boolean domain predicate physical support true predictors">
-          <summary>Gaps &amp; physical domain</summary>
-          <p class="note">All rules apply together in the original units. A noisy reading may be outside the allowed region. An exact value must satisfy every rule.</p>
-          <div class="options">
-            <label class="full">Excluded intervals (JSON)<textarea id="exclude" spellcheck="false" rows="2" placeholder='{"x_3": [[0.4, 0.6]]}' aria-describedby="gapHelp"></textarea></label>
-            <p id="gapHelp" class="full note">The endpoints stay eligible. Use null for an unbounded end. List all gaps for a predictor under one name.</p>
-            <label class="full">Allowed region · one comparison per line<textarea id="domain" spellcheck="false" rows="3" maxlength="800" placeholder="x_2**2 + x_3**2 &lt;= 1" aria-describedby="domainHelp"></textarea></label>
-            <p id="domainHelp" class="full note">Use predictor names, numbers, parentheses and arithmetic. Compare with &lt;, &lt;=, &gt; or &gt;=. The builder generates a Boolean Python function without running it.</p>
-            <label id="combineLabel" class="full" hidden>Keep true values that satisfy<select id="combine"><option value="all">All comparisons (AND)</option><option value="any">Any comparison (OR)</option></select></label>
-          </div>
-          <p class="note">Gaps and Boolean rules select quadrature automatically. Check integration accuracy for narrow regions. <a href="domains.html#physical-support-for-true-predictors">Domain guide</a></p>
+        <details id="error-sources" data-search="Custom error columns, standard deviations, uncertainty column names, fixed or constant measurement errors, asymmetric widths and mixed errors.">
+          <summary>Error sources <span>CSV columns or constants</span></summary>
+          <div id="widthRows"></div>
+          <p id="widthHelp" class="note"></p>
+          <p id="widthError" role="alert" hidden></p>
         </details>
+        <div id="measurement-errors" data-search="Correlated measurement errors, correlations, covariance, rho, instrument uncertainties within an observation.">
+          <div class="between">
+            <h2>Correlated measurement errors</h2>
+            <button id="addPair" type="button" aria-controls="pairRows">+ Add pair</button>
+          </div>
+          <p class="note">Supply the <a href="options.html#fit-correlations">correlation</a> or <a href="options.html#fit-covariance">covariance</a> between measurement errors for the same object. AstraFit assumes zero covariance for omitted pairs.</p>
+          <div id="pairRows"></div>
+          <p class="note" id="pairHelp"></p>
+          <p id="pairError" role="alert" hidden></p>
+        </div>
+        <div id="physical-support" data-search="Predictor limits, coefficient bounds, minimum, maximum, constraints, exclude open intervals, gaps, custom Boolean domain predicate, physical support for true predictors.">
+          <h2>Limits, Gaps &amp; Physical Domain</h2>
+          <p class="note">Only checked rules apply. Unchecking a rule keeps your entries.</p>
+          <fieldset id="limitFields" class="rule-fields">
+            <legend><label><input type="checkbox" id="useLimits" aria-controls="limitRows">Limits</label></legend>
+            <div id="limitRows"></div>
+            <p class="note">Limits apply to true predictor values and fitted coefficients. Leave either end blank for no bound.</p>
+          </fieldset>
+          <div class="domain-rules">
+            <fieldset id="gapFields" class="rule-fields" disabled>
+              <legend><label><input type="checkbox" id="useGaps" aria-controls="exclude">Gaps</label></legend>
+              <div class="options">
+                <label class="full">Excluded intervals (JSON)<textarea id="exclude" spellcheck="false" rows="3" placeholder='{"x_3": [[0.4, 0.6]]}' aria-describedby="gapHelp"></textarea></label>
+              </div>
+              <p id="gapHelp" class="note">Exclude values strictly inside each interval. Use null for an unbounded end.</p>
+            </fieldset>
+            <fieldset id="domainFields" class="rule-fields" disabled>
+              <legend><label><input type="checkbox" id="useDomain" aria-controls="domain combine">Physical domain</label></legend>
+              <div class="options">
+                <label class="full">Allowed region · one rule per line<textarea id="domain" spellcheck="false" rows="3" placeholder="x_2**2 + x_3**2 &lt;= 1" aria-describedby="domainHelp"></textarea></label>
+                <label id="combineLabel" class="full" hidden>Keep true values that satisfy<select id="combine"><option value="all">All comparisons (AND)</option><option value="any">Any comparison (OR)</option></select></label>
+              </div>
+              <p id="domainHelp" class="note">Use predictor names and arithmetic. Compare with &lt;, &lt;=, &gt; or &gt;=.</p>
+            </fieldset>
+          </div>
+          <p id="ruleError" role="alert" hidden></p>
+          <p class="note">Gaps and domain rules use quadrature. <a href="domains.html#physical-support-for-true-predictors">Domain guide</a></p>
+        </div>
         <details id="coefficient-options" data-search="initial values, fixed coefficients, priors, normal mean and SD">
           <summary>Coefficient settings</summary>
           <div id="coefficients"></div>
-          <p class="note">Leave fields blank for automatic starts and free coefficients. A fixed value replaces a start, bounds and a prior. Clear those fields before fixing a coefficient.</p>
+          <p class="note" id="startHelp">Leave fields blank for automatic starts and free coefficients. A fixed value replaces a start, bounds and a prior. Clear those before fixing a coefficient.</p>
           <p class="note" id="coefficientNote">MAP uses normal priors with mean 0 and SD 10 by default. Bounds truncate each prior. <a href="api.html#specify-and-fit-an-equation">Coefficient options</a></p>
         </details>
       </section>
-      <section id="fit-options" data-search="fixed_scatter, strict_names, robust intrinsic scatter, GaussianMixture and response censoring.">
+      <section id="fit-options" data-search="fixed_scatter, strict_names, robust intrinsic scatter, GaussianMixture, response censoring, cross-validation, cv, predefined folds, fold column and custom fold count.">
         <h2><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="6" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg>Fit options</h2>
         <div class="options">
           <label class="full">CSV path<input id="path" placeholder="data.csv" spellcheck="false"></label>
+          <div class="full" id="csv-template" hidden>
+            <span>Suggested CSV header</span>
+            <code id="csvHeader"></code>
+          </div>
           <label>Estimator<select id="estimator"><option value="map">MAP</option><option value="ml">Maximum likelihood</option></select></label>
           <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
-          <label>Predictor population<select id="population"><option value="full">Full covariance</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed Gaussian mixture</option></select></label>
-          <label>Cross-validation<select id="cv"><option value="">Off</option><option value="3">3 folds</option><option value="5">5 folds</option><option value="10">10 folds</option></select></label>
+          <label>Predictor population<select id="population"><option value="full">Full covariance</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed Gaussian mixture</option></select><small>Describes the true predictors. Set instrument correlations under <a href="#measurement-errors">measurement errors</a>.</small></label>
+          <label>Cross-validation<select id="cv">
+            <option value="">Off</option><option value="3">3 folds</option><option value="5">5 folds</option><option value="10">10 folds</option>
+            <option value="custom">Custom fold count</option><option value="column">Predefined folds (CSV)</option>
+          </select></label>
+          <label id="cvCountLabel" class="full" hidden>Fold count<input id="cvCount" inputmode="numeric" placeholder="e.g. 4" autocomplete="off">
+            <small>Choose between 2 and the number of rows. AstraFit shuffles the rows before assigning folds.</small>
+          </label>
+          <label id="cvColumnLabel" class="full" hidden>Fold column<input id="cvColumn" placeholder="e.g. fold" spellcheck="false" autocomplete="off">
+            <small>Use at least two fold IDs. To test predictions on new sources, give all observations of each source the same ID.</small>
+          </label>
+          <p id="cvError" class="option-error full" role="alert" hidden></p>
         </div>
         <div id="mixtureFields" class="options" hidden>
           <p class="full note">Enter calibrated values as JSON arrays in the displayed order of noisy predictors. Recheck the order after renaming variables. <a href="observation.html#calibrated-predictor-mixtures">Mixture guide</a></p>
@@ -70,13 +143,17 @@
           <label class="full">Mean vectors<textarea id="mixtureMeans" rows="2" spellcheck="false"></textarea></label>
           <label class="full">Covariance matrices<textarea id="mixtureCovs" rows="3" spellcheck="false"></textarea></label>
         </div>
-        <details id="optimizer" data-search="CPU NVIDIA GPU CUDA device index Sobol samples seed starts max_iter prefit statistics optimizer">
+        <details id="optimizer" data-search="CPU NVIDIA GPU CUDA device index Sobol samples custom integration sample count seed starts max_iter prefit statistics optimizer">
           <summary>Device, optimization &amp; integration</summary>
           <div class="options">
             <label>Starting points<input id="starts" inputmode="numeric" value="1"></label>
             <label>Max iterations per start<input id="maxIter" inputmode="numeric" value="600"></label>
-            <label>Quadrature samples<select id="samples"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
-            <label>Random seed<input id="seed" inputmode="numeric" value="42"></label>
+            <label>Quadrature samples<select id="samples"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option><option value="custom">Custom</option></select></label>
+            <label id="sampleCountLabel" hidden>Sample count<input id="sampleCount" inputmode="numeric" placeholder="e.g. 4096" autocomplete="off">
+              <small>Choose a power of two, starting at 2. Analytic fits skip this grid.</small>
+            </label>
+            <p id="sampleError" class="option-error full" role="alert" hidden></p>
+            <label id="seedLabel">Random seed<input id="seed" inputmode="numeric" value="42"></label>
             <label id="deviceLabel" class="full">Compute device<select id="device"><option value="cpu">CPU (default)</option><option value="cuda">NVIDIA CUDA</option></select></label>
             <label id="deviceIndexLabel" hidden>GPU index<input id="deviceIndex" inputmode="numeric" placeholder="Current GPU" autocomplete="off" aria-describedby="cudaHelp"></label>
             <p class="full note" id="cudaHelp" hidden>Use a CUDA-enabled PyTorch installation. Leave the index blank for the current GPU or enter a visible GPU index starting at 0. AstraFit checks availability when you run the script.</p>
@@ -85,7 +162,7 @@
             <label><input type="checkbox" id="prefit" checked>Least-squares prefit</label>
             <label><input type="checkbox" id="statistics" checked>Compute model scores</label>
           </div>
-          <p class="note">Tangent fits can still use quadrature for asymmetric errors and constraints. The seed applies to integration, optimizer starts and interval simulations. Cross-validation uses its own default seed.</p>
+          <p class="note">Tangent fits can still use quadrature for asymmetric errors and constraints. The seed applies to integration, optimizer starts and interval simulations. Shuffled cross-validation uses its own default seed.</p>
         </details>
         <details id="observation-options" data-search="robust outliers censoring upper lower limits">
           <summary>Outliers &amp; response limits</summary>
@@ -94,7 +171,7 @@
           <label>Outlier width ratio<input id="outlierRatio" inputmode="decimal" placeholder="Optional, e.g. 5" autocomplete="off"></label>
           <label class="full">Response censoring column<input id="censoring" placeholder="Optional, e.g. status" spellcheck="false"></label>
           </div>
-          <p class="note">For outliers, enter both a probability and a width ratio. The censoring column accepts detected, upper or lower. Limits need symmetric response errors and each training split needs a detection. <a href="observation.html">Observational data</a></p>
+          <p class="note">For outliers, enter both a probability and a width ratio. The censoring column accepts detected, upper or lower. On limit rows, use symmetric response errors or exact thresholds with positive intrinsic scatter. Each training split needs a detection. <a href="observation.html">Observational data</a></p>
         </details>
       </section>
       <section id="scatter-options" data-search="scatter_prior half_cauchy half-Cauchy lognormal scatter_median scale scatter_log_sd prior sensitivity fixed_scatter">
@@ -149,10 +226,10 @@
       <div id="status" aria-live="polite"></div>
       <p class="privacy"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Code only. Your data stays on your machine.</p>
       <details id="use-code"><summary>How to use this code</summary>
-        <p>Run the code with <a href="guide.html#install">AstraFit installed</a>. Set the CSV path relative to your working directory. The notebook preset looks for the <a href="examples/synthetic_data.csv" download>example CSV</a> there and in the examples folder.</p>
+        <p>Run the code with <a href="guide.html#install">AstraFit installed</a>. Save the <a href="examples/synthetic_data.csv" download>example CSV</a> in your working directory or set <b>CSV path</b> to its location.</p>
         <p>Choose <b>Mixed</b> to combine symmetric and asymmetric errors in one column. Set both asymmetric widths to zero for an exact value, or leave both blank to use the symmetric width.</p>
         <p>Check the assigned roles, especially for new names. The script declares the coefficient names and enables strict name checking. AstraFit checks your data when you run the script.</p>
       </details>
     </div>
   </div>
-</main><script src="formula.js"></script><script src="mixture.js"></script><script src="builder.js"></script>
+</main><script src="formula.js"></script><script src="mixture.js"></script><script src="guide-config.js"></script><script src="error-widths.js"></script><script src="error-pairs.js"></script><script src="builder.js"></script>
