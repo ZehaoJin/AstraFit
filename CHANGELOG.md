@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0
+
+- Use `population="joint"` to learn how noisy predictors depend on exact
+  covariates. A fixed Gaussian mixture can also include every predictor.
+  Exact values stay fixed. The original default still models noisy columns
+  alone and flags mixed designs for review.
+- Distinguish structural and predictive comparisons. Require matched
+  measurements for joint scores and record which data informed discovery.
+  Nested validation of imported searches requires fresh discovery inside
+  the folds or an explicit declaration of an independent archive.
+- Screen for weak scatter using the predictive noise scale and sample
+  size. Report the variance threshold used by the warning.
+- Keep exact inputs fixed during tangent differentiation, including at a
+  square-root endpoint. Update the Fit Builder and comparison examples.
+
 ## 1.3.0
 
 - Add deterministic `integration="normal_grid"` for unrestricted curves

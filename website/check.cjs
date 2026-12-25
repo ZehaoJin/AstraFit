@@ -266,6 +266,15 @@ for(const [key,value] of [["priorSD","0"],["fixed","1"],["max","0.1"],["initial"
   row[key]=old;run("generate()");assert.equal(el("copy").disabled,false);
 }
 run("init()");
+set({population:"joint"});
+assert.match(script(),/population="joint"/);
+set({population:"mixture_all"});
+assert.equal(el("copy").disabled,true);
+assert.equal(el("mixtureNames").textContent,"x_1, x_2, x_3");
+set({mixtureWeights:"[1]",mixtureMeans:"[[0,0,0]]",
+  mixtureCovs:"[[[1,0,0],[0,1,0],[0,0,1]]]"});
+assert.match(script(),/names=\["x_1",\s*"x_2",\s*"x_3"\]/);
+run("init()");
 set({population:"mixture"});
 assert.equal(el("copy").disabled,true);
 assert.equal(el("mixtureNames").textContent,"x_2, x_3");

@@ -87,6 +87,17 @@ For each data point, a complete `_std_minus` and `_std_plus` pair overrides `_st
 
 You can also build a DataFrame with [`af.from_arrays(X, y)`](docs/api.md#inputs) or pass uncertainties directly to `af.fit()` with `errors=`.
 
+### When one predictor is exact
+
+Suppose `x` is noisy and `w` is exact. By default the model estimates the
+distribution of true `x` without using `w`. If the two are correlated, this
+can assign an apparent effect to `w` even when predictions look accurate.
+For continuous predictors with a plausible joint Gaussian distribution,
+try `af.fit("a+b*x+c*w", data, population="joint")`. Leave the uncertainty
+of `w` at zero. Compare the coefficients and uncertainty with the default.
+See [mixed predictors](docs/method.md#mixing-noisy-and-exact-predictors)
+and [comparing equations](docs/comparison.md) for assumption checks.
+
 ## Fitting
 
 ```python

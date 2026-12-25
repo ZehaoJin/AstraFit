@@ -182,7 +182,7 @@ assert demo_file.read_bytes() == (root / "record_lesson.py").read_bytes()
 ast.parse(demo_file.read_text(encoding="utf8"))
 lesson = (dist / "lesson-data.js").read_text(encoding="utf8").split("const lessonData = ")[1]
 demo = json.loads(lesson.splitlines()[0].removesuffix(";"))
-assert demo["version"] == "1.2.2" and "AstraFit 1.2.2" in (root / "learn.html").read_text(encoding="utf8")
+assert demo["version"] == "1.4.0" and "AstraFit 1.4.0" in (root / "learn.html").read_text(encoding="utf8")
 assert len(demo["y"]) == len(demo["trueY"]) == len(demo["truth"]) == 64
 assert [c["sigma"] for c in demo["cases"]] == [0, .4, .9]
 assert demo["grid"] == {
@@ -229,7 +229,9 @@ for (sigma, scale, intrinsic, split, varying, rho), case in measurements.items()
 # The summary and prediction figures reuse only the three baseline fits.
 for case in demo["cases"]:
     base = measurements[case["sigma"], .2, .35, False, False, 0]
-    assert not base["warnings"] and base["y"] == demo["y"]
+    assert base["y"] == demo["y"]
+    assert len(base["warnings"]) == int(case["sigma"] > 0)
+    assert all(w.startswith("Scatter may be hard to resolve.") for w in base["warnings"])
     for name in ("x", "slope", "intercept", "scatter", "se", "naive"):
         assert case[name] == base[name], name
     assert all(len(case[k]) == 64 for k in ("x", "mean", "sd"))

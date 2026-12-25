@@ -41,7 +41,20 @@ class Regression:
         self.n = len(self.y)
         if data.has_response and options.fixed_scatter == 0 and (self.ym == 0).any():
             raise ValueError("fixed_scatter=0 requires positive response errors on every row")
-        self.cols = list(data.active)
+        # Measurement activity stays separate from the population's coordinates.
+        # The zero rows of S below condition exactly on W. The joint Gaussian
+        # therefore supplies p(X | W) without changing W or adding a noise floor.
+        fixed_population = isinstance(options.population, GaussianMixture)
+        joint = options.population == "joint" or (
+            fixed_population and set(options.population.names) == set(formula.variables)
+        )
+        if joint and not data.active:
+            raise ValueError("Joint predictor populations require a noisy predictor")
+        self.cols = list(range(len(formula.variables))) if joint else list(data.active)
+        self.exact_covariates = tuple(
+            name for j, name in enumerate(formula.variables) if j not in data.active
+        )
+        self.models_exact = joint and bool(self.exact_covariates)
         self._columns = torch.as_tensor(self.cols, dtype=torch.long, device=self.device)
         self.d = d = len(self.cols)
         self._split_rows = (self.ym != self.yp).nonzero().flatten()
@@ -55,7 +68,6 @@ class Regression:
             self._censored_rows = torch.as_tensor(
                 np.flatnonzero(labels != "detected"), dtype=torch.long, device=self.device
             )
-        fixed_population = isinstance(options.population, GaussianMixture)
         self.mixture = None
         if fixed_population:
             w, means, covs = options.population.components(
@@ -66,7 +78,7 @@ class Regression:
         self.fixed_rule = None
         if (options.exclude or options.domain is not None) and options.integration == "tangent":
             raise ValueError("Use integration='quadrature' with exclude or domain")
-        self.affine = formula.affine(self.cols)
+        self.affine = formula.affine(data.active)
         if options.integration not in ("tangent", "quadrature", "normal_grid"):
             raise ValueError("integration must be 'tangent', 'quadrature' or 'normal_grid'")
         if options.integration == "normal_grid" and (
@@ -121,7 +133,7 @@ class Regression:
         if options.exclude or options.domain is not None:
             self.region = prepare(self)
         self.bounds = (self.region.cells[0][0] if self.region is not None else
-                       limits(data, options.constraints, self.center, self.scale))
+                       limits(data, options.constraints, self.center, self.scale, columns=self.cols))
         # Each linear bound is finite on the same sides for every row.
         # Cache these decisions outside the repeated likelihood evaluations.
         self._finite = [
@@ -200,8 +212,11 @@ class Regression:
 
     def tangent(self, coeff):
         x = self.anchor.detach().requires_grad_(True)
-        f = self.formula(x, coeff)
-        g = torch.autograd.grad(f.sum(), x, create_graph=True)[0].index_select(1, self._columns)
+        f = self.formula(x, coeff, active=self.data.active)
+        # Simplification may leave only exact inputs, as in z + 0*x.
+        g = (torch.autograd.grad(f.sum(), x, create_graph=True, allow_unused=True)[0]
+             if f.requires_grad else None)
+        g = (torch.zeros_like(x) if g is None else g).index_select(1, self._columns)
         if not torch.isfinite(g).all():
             raise InvalidTangent(
                 "Nonfinite tangent derivative. Check the domain or use integration='quadrature'"

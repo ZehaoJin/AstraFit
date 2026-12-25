@@ -222,7 +222,8 @@ def _scatter_checks(problem, scatter, predictions, warnings):
     """Separate predictive uncertainty from the intrinsic variance contribution."""
     options = problem.o
     if predictions.measured_sd.isna().any():
-        return dict(noise_scale=None, scatter_prior_mass_below_noise=None)
+        return dict(noise_scale=None, scatter_prior_mass_below_noise=None,
+                    scatter_variance_resolution=None, weak_scatter=None)
     intrinsic = scatter**2
     if options.robust is not None:
         probability, ratio = options.robust
@@ -238,13 +239,22 @@ def _scatter_checks(problem, scatter, predictions, warnings):
             if noise > 0.:
                 z = (math.log(noise) - math.log(options.scatter_median)) / options.scatter_log_sd
                 mass = 0.5 * math.erfc(-z / math.sqrt(2.))
-    if problem.fit_scatter and scatter <= noise:
+    # Compare the core intrinsic variance with twice the approximate SE
+    # of a Gaussian variance estimate at the typical predictive scale.
+    # This is a screening heuristic, especially with heterogeneous errors,
+    # censoring, robust tails or estimated nuisance parameters.
+    resolution = weak = None
+    if problem.fit_scatter:
+        resolution = 2 * math.sqrt(2 / len(predictions)) * (noise**2 + scatter**2)
+        weak = scatter <= noise and scatter**2 <= resolution
+    if weak:
         warnings.append(
-            "Scatter is below typical predictive noise. Check prior sensitivity and consider "
+            "Scatter may be hard to resolve. Check prior sensitivity and consider "
             "a one-sided posterior upper limit" if options.estimator == "map" else
-            "Scatter is below typical predictive noise. Check the likelihood near zero"
+            "Scatter may be hard to resolve. Check the likelihood near zero"
         )
-    return dict(noise_scale=noise, scatter_prior_mass_below_noise=mass)
+    return dict(noise_scale=noise, scatter_prior_mass_below_noise=mass,
+                scatter_variance_resolution=resolution, weak_scatter=weak)
 
 
 class Model:
@@ -474,6 +484,12 @@ class FitResult:
 
     def __init__(self, spec, model, problem, fit, stats, warnings):
         warnings.extend(model.data.warnings)
+        if model.d and model.exact_covariates and not model.models_exact:
+            warnings.append(
+                "The predictor population does not condition on exact covariates "
+                f"{', '.join(model.exact_covariates)}. If they inform noisy predictors, "
+                "compare population='joint' or a calibrated joint mixture"
+            )
         self.model = spec
         self._engine = model
         self.device = str(model.device)
@@ -595,6 +611,8 @@ class FitResult:
             logdet=fit.logdet,
             boundary=fit.boundary,
             affine=model.affine,
+            exact_covariates=model.exact_covariates,
+            population_columns=tuple(model.formula.variables[j] for j in model.cols),
             max_tangent_error=tangent,
             min_effective_samples=ess,
             integration_samples=model.options.samples if model.grid else 0,

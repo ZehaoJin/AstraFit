@@ -48,7 +48,7 @@ def _physical(m, states, index):
         for i, name in enumerate(names):
             columns[f"population_mean[{name}]"] = means[:, i]
             columns[f"population_sd[{name}]"] = sd[:, i]
-            if m.options.population == "full":
+            if m.options.population in ("full", "joint"):
                 for j in range(i):
                     columns[f"population_corr[{name},{names[j]}]"] = (
                         cov[:, i, j] / (width[:, i] * width[:, j])

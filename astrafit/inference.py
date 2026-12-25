@@ -97,8 +97,8 @@ class Options:
         if isinstance(self.population, GaussianMixture):
             if self.reference:
                 raise ValueError("Fixed GaussianMixture does not use reference priors")
-        elif self.population not in ("full", "diagonal"):
-            raise ValueError("population must be 'full', 'diagonal' or a GaussianMixture")
+        elif self.population not in ("full", "diagonal", "joint"):
+            raise ValueError("population must be 'full', 'diagonal', 'joint' or a GaussianMixture")
         if self.robust is not None:
             if (
                 not isinstance(self.robust, (list, tuple))
@@ -158,7 +158,7 @@ class Problem:
         self.fit_scatter = not host and o.fixed_scatter is None
         self.k = k = 0 if host else len(self.free) + int(self.fit_scatter)
         self.d = d = m.d if isinstance(o.population, str) else 0
-        self.nc = d * (d - 1) // 2 if o.population == "full" else 0
+        self.nc = d * (d - 1) // 2 if o.population in ("full", "joint") else 0
         self.size = k + 2 * d + self.nc
         self.ij = tuple(torch.tril_indices(d, d, -1, device=m.device))
         self.low = np.full(self.size, -np.inf)

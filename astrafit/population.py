@@ -8,7 +8,7 @@ from .data import tensor
 
 @dataclass(frozen=True, eq=False)
 class GaussianMixture:
-    """Fixed mixture in physical units, with named noisy predictors."""
+    """Fixed mixture in physical units for noisy predictors or all predictors."""
 
     names: tuple
     weights: tuple
@@ -44,7 +44,7 @@ class GaussianMixture:
 
     def components(self, names, *, device=None):
         if set(names) != set(self.names):
-            raise ValueError("Mixture names must match all and only noisy predictors")
+            raise ValueError("Mixture names must match the noisy predictors or all predictors")
         order = [self.names.index(n) for n in names]
         return (
             tensor(self.weights.copy(), device=device),
@@ -77,7 +77,11 @@ def combine_reports(results, probs, conditional):
     output["nll"] = -conditional.detach().cpu().numpy()
     output["tangent_error"] = np.maximum.reduce([f.tangent_error.to_numpy() for f in predictions])
     latent = reports[0]["latent_means"].copy()
-    latent.iloc[:, :] = average([r["latent_means"] for r in reports])
+    # Summing large exact measurements with rounded weights can give a
+    # spurious shift and nonzero SD. Preserve any shared coordinate verbatim.
+    centers = np.stack([r["latent_means"] for r in reports])
+    same = np.all(centers == centers[0], axis=0)
+    latent.iloc[:, :] = np.where(same, centers[0], np.einsum("kn,knd->nd", p, centers))
     sd = reports[0]["latent_sd"].copy()
     sd.iloc[:, :] = np.sqrt(
         average(

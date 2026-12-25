@@ -1,6 +1,6 @@
-# Fit Builder coverage for AstraFit 1.3.0
+# Fit Builder coverage for AstraFit 1.4.0
 
-The Builder checks normal-grid eligibility and sample counts, prints fit warnings, and adds the one-sided scatter quantile to converged posterior output for free scatter. The guide preserves the simpler tangent and quadrature choices.
+Joint Gaussian and fixed-mixture choices can include exact covariates while preserving zero measurement errors. The Builder checks normal-grid eligibility and sample counts, prints fit warnings, and adds the one-sided scatter quantile to converged posterior output for free scatter. The guide preserves the simpler tangent and quadrature choices.
 
 The [Fit Builder](dist/index.html) generates a Python script for one equation. The CSV header preview in [Fit options](dist/index.html#fit-options) shows which columns the script reads. The tables cover all 34 optional keywords of `af.fit`. The equation and data are required inputs.
 

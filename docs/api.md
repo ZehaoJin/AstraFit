@@ -1,4 +1,4 @@
-# AstraFit 1.3 API guide
+# AstraFit 1.4 API guide
 
 All public objects are available from `import astrafit as af`.
 
@@ -107,7 +107,7 @@ options are supplied to `fit` directly.
 |---|---|---|
 | `device` | `"cpu"` | CPU, the current NVIDIA GPU (`"cuda"`) or a visible GPU index (`"cuda:0"`) |
 | `estimator` | `"map"` | Posterior mode, or `"ml"` for maximum likelihood |
-| `population` | `"full"` | Learn predictor correlations, set `"diagonal"` or supply a fixed mixture |
+| `population` | `"full"` | Learn correlations among noisy predictors, use `"diagonal"` for independent ones, `"joint"` to include exact covariates, or a fixed mixture |
 | `reference` | `{}` | Predictor name to (location, scale) for population priors |
 | `eta` | 2 | LKJ shape, greater than one |
 | `scatter_median` | 0.4 | Positive prior median in response units |
@@ -122,6 +122,14 @@ options are supplied to `fit` directly.
 | `statistics` | True | Fit auxiliary models for comparison criteria |
 | `cv` | None | Number of folds or explicit fold labels |
 | `errors`, `correlations`, `covariance` | None | Optional measurement specification |
+
+With noisy and exact predictors together, inspect
+`result.diagnostics["population_columns"]` and
+`result.diagnostics["exact_covariates"]`. Use `population="joint"` to
+include the latter in the learned Gaussian population. This needs at
+least one noisy predictor. Exact values still have zero measurement
+error and must remain exact when predicting. Review the
+[mixed predictor assumptions](method.md#mixing-noisy-and-exact-predictors).
 
 ## CPU and NVIDIA CUDA
 
@@ -329,6 +337,10 @@ Inspect `start_solutions`, `start_disagreement` and `sign_aliases` before
 trusting one optimum. A chain can stay near a single sign even when there
 is another equally plausible solution. Review `noise_scale` and
 `scatter_prior_mass_below_noise` when scatter is hard to resolve.
+`weak_scatter` screens the fitted scatter against this noise and
+`scatter_variance_resolution`, an approximate variance threshold.
+Both are unavailable for fixed scatter or undefined predictive variance.
+This warning alone cannot establish a detection or rule one out.
 
 For nonlinear equations, check `integration_method`, `low_response_rows`,
 `grid_tail_risk_rows` and `moment_risk_rows`. A stable log likelihood alone
@@ -338,7 +350,7 @@ physical restriction or report quantiles when moments are questionable.
 - `result.plot_residuals()` plots in-sample residuals in measured SD units.
 - `result.check_integration(samples=1024, seeds=(42, 73))` compares direct
   integration with the original conditional predictions at fixed parameters.
-  For one unrestricted noisy predictor and symmetric predictor errors,
+  For one unrestricted population coordinate and symmetric predictor errors,
   use `result.check_integration(integration="normal_grid", samples=2048)`
   to compare with a deterministic Gaussian grid. Use powers of two from 64.
   Inspect mean and worst-row changes. Zero samples indicates an analytic
@@ -359,6 +371,14 @@ supply a calibrated predictor distribution. The [observational guide](observatio
 defines the event labels, supported combinations and scientific assumptions.
 
 ## Reproducible equation comparison
+
+Use `results.rank("bic", comparison="structural")` for matched inputs.
+The default `"auto"` warns about different measurements. Use
+`comparison="predictive"` for a deliberate change of available features
+and check held-out performance. Joint and predictor log scores always
+require matching inputs. For imported PySR candidates, supply a
+`discover` callback to nested validation or set `archive_independent=True`
+only for an independently obtained archive.
 
 Use `library.fit(data, n_jobs=4, checkpoint="cache", resume=True)` to
 parallelize fits and reuse validated local JSON entries. The

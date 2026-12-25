@@ -70,15 +70,15 @@ API = {
         "remains open. For two finite limits, use one `Bound` with both endpoints.",
     ),
     "GaussianMixture": (
-        "predictors", "Supply a calibrated population of noisy predictors.",
-        "Pass this object as `population`. For K components and D noisy predictors, supply "
+        "predictors", "Supply a calibrated population of noisy predictors or all predictors.",
+        "Pass this object as `population`. For K components and D modeled predictors, supply "
         "positive weights summing to one, K × D means and K symmetric positive definite "
         "D × D covariance matrices in physical units. All entries must be finite. Components "
         "stay fixed. Physical cuts reweight them by surviving mass. Omit `reference` priors.",
     ),
     "GaussianMixture.components": (
         "predictors", "Align mixture tensors with the equation’s predictor order.",
-        "Request all and only the noisy predictor names. The result contains weights, "
+        "Request the mixture names in the required order. The result contains weights, "
         "reordered means and covariance matrices with both axes reordered. Tensors use "
         "double precision and default to CPU. A fit supplies its selected device automatically.",
     ),
@@ -293,7 +293,7 @@ API = {
         "must return a library with the same target from each outer training table. A "
         "finite nonnegative `penalties` grid repeats discovery inside inner splits, using MAP "
         "with statistics, `cv_nll` and automatic direction. The first minimum selects the "
-        "penalty for the outer training fit. A fold without an eligible model stops the run.",
+        "penalty for the outer training fit. Mark a previously imported, independent library with `archive_independent=True` or supply training-only discovery. Inspect `score_source` and `same_inputs`.",
     ),
     "Results": (
         "compare", "Review a batch before selecting an equation.",
@@ -318,14 +318,15 @@ API = {
     "rank": (
         "compare", "Sort fits by a score and break ties by lower complexity.",
         "Supply a batch, mapping or iterable with identical target, observed values, indexes "
-        "and censoring. Named CV criteria require matching folds. By default, only "
-        "`log_evidence`, `conditional_evidence` and `log_likelihood` are maximized. Other "
+        "and censoring. Named CV criteria require matching folds. Joint scores require common measurements. "
+        "Log likelihoods and log evidences are maximized by default. Use `comparison='structural'` "
+        "for common inputs, or `'predictive'` to allow different features. Other "
         "scores and callables are minimized unless overridden. Unconverged or nonfinite "
         "entries are skipped unless `include_failed=True`.",
     ),
     "Results.rank": (
         "compare", "Rank candidates in this batch.",
-        "Accepts the same `maximize`, `penalty` and `include_failed` options as `rank`. "
+        "Accepts the same `comparison`, `maximize`, `penalty` and `include_failed` options as `rank`. "
         "The default selects smaller BIC first. For held-out performance, run "
         "`cross_validate()` and then rank by `cv_nll` or `cv_rmse`.",
     ),
@@ -455,7 +456,7 @@ OUTPUTS = {
         (
             "predict", "predictions",
             "Training rows with `true_mean`, `measured_mean`, `measured_sd`, `observed`, "
-            "`nll`, `tangent_error` and optional `censoring`. The measured SD includes "
+            "`nll`, `tangent_error`, `response_ess`, `moment_risk` and optional `grid_tail_risk` and `censoring`. The measured SD includes "
             "predictor uncertainty, intrinsic scatter and instrument noise at fixed parameters.",
         ),
         (
@@ -481,7 +482,7 @@ OUTPUTS = {
             "`max_tangent_error`, `integration_samples` and `min_effective_samples`. Gaps "
             "or a domain can add `support_strata`, `min_log_allowed_mass` and "
             "`min_population_effective_samples`. Check `low_response_rows`, `moment_risk_rows`, "
-            "`grid_tail_risk_rows`, `noise_scale`, `sign_aliases` and `start_disagreement`.",
+            "`grid_tail_risk_rows`, `noise_scale`, `weak_scatter`, `sign_aliases` and `start_disagreement`.",
         ),
         (
             "compare", "cv",

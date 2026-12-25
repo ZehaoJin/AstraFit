@@ -118,7 +118,7 @@ def prepare(m):
                 raise ValueError(f"An exact {name} observation violates a latent bound")
         else:
             other.append(b)
-    linear = limits(m.data, other, m.center, m.scale)
+    linear = limits(m.data, other, m.center, m.scale, columns=m.cols)
     choices = []
     for name, (lower, upper) in axes.items():
         j = names.index(name)
@@ -159,7 +159,7 @@ def prepare(m):
         finite = [(bool(lo.isfinite().all()), bool(hi.isfinite().all())) for _, lo, hi in bounds]
         cells.append((bounds, finite, valid))
     try:
-        validate_contrasts(m.data, cells[0][0])
+        validate_contrasts(m.data, cells[0][0], m.cols)
     except ValueError:
         # The original linear restrictions were checked by limits(). Adding
         # exclusion axes can make a projection redundant (also on individual

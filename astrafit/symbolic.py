@@ -378,11 +378,16 @@ class Formula:
                 symbols, self.expr, modules=[_MATH, "math"], dummify=True, docstring_limit=0
             )
 
-    def __call__(self, x, coeff):
+    def __call__(self, x, coeff, *, active=None):
+        columns = x.unbind(-1)
+        if active is not None and len(active) < len(columns):
+            # For tangents, exact covariates are constants. Detach before
+            # evaluation so even higher derivatives avoid 0 * inf at a cusp.
+            columns = tuple(v if j in active else v.detach() for j, v in enumerate(columns))
         if self.tree is not None:
-            inputs = dict(zip(self.variables + self.params, (*x.unbind(-1), *coeff), strict=True))
+            inputs = dict(zip(self.variables + self.params, (*columns, *coeff), strict=True))
             return _tree_value(self.tree, inputs, x)
-        return self.fn(*x.unbind(-1), *coeff) + x.new_zeros(x.shape[:-1])
+        return self.fn(*columns, *coeff) + x.new_zeros(x.shape[:-1])
 
     def render(self, values):
         if self.tree is not None:

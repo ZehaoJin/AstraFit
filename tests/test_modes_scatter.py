@@ -57,6 +57,7 @@ def test_prior_sensitivity_and_projected_measurement_noise():
     noise = np.sqrt(np.median(r.predictions.measured_sd**2) - r.intrinsic_scatter**2)
     assert .01 < r.intrinsic_scatter < noise
     assert r.diagnostics["noise_scale"] == pytest.approx(noise)
+    assert r.diagnostics["weak_scatter"] is True
     assert any("prior sensitivity" in w for w in r.diagnostics["warnings"])
     assert r.diagnostics["scatter_prior_mass_below_noise"] == pytest.approx(
         lognorm.cdf(noise, s=1., scale=.4))
@@ -72,7 +73,21 @@ def test_one_sided_upper_limit_uses_only_free_posterior_draws():
     with pytest.raises(ValueError, match="level"):
         post.scatter_upper_limit(1)
     fixed = af.fit("a*x", _aliases(), fixed_scatter=.25)
+    assert fixed.diagnostics["weak_scatter"] is None
+    assert fixed.diagnostics["scatter_variance_resolution"] is None
     with pytest.raises(ValueError, match="free scatter"):
         fixed.sample_posterior(draws=8, warmup=2, chains=2).scatter_upper_limit()
     with pytest.raises(ValueError, match="posterior"):
         f.bootstrap(3).scatter_upper_limit()
+
+
+@pytest.mark.parametrize("n, weak", [(24, True), (400, False)])
+def test_noise_does_not_imply_unresolved_variance_with_many_rows(n, weak):
+    x = np.linspace(-2., 2., n)
+    data = dict(x=x, y=x + .27*(-1.)**np.arange(n))
+    fit = af.fit("x", data, errors={"y": .2}, estimator="ml", statistics=False)
+    assert fit.converged and fit.intrinsic_scatter < fit.diagnostics["noise_scale"]
+    assert fit.diagnostics["scatter_variance_resolution"] == pytest.approx(
+        2*np.sqrt(2/n)*.27**2, rel=1e-5)
+    assert fit.diagnostics["weak_scatter"] is weak
+    assert any("hard to resolve" in w for w in fit.diagnostics["warnings"]) is weak

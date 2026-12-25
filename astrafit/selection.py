@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import math
 from pathlib import Path
+import warnings
+from weakref import WeakSet
 
 import numpy as np
 import pandas as pd
@@ -21,11 +23,11 @@ _OPTIONAL_LOG_SCORES = {
     "ml_joint_log_likelihood",
     "ml_predictor_log_likelihood",
 }
-_MAXIMIZE = _OPTIONAL_LOG_SCORES | {
+_JOINT_OR_PREDICTOR = _OPTIONAL_LOG_SCORES | {"joint_log_likelihood"}
+_MAXIMIZE = _JOINT_OR_PREDICTOR | {
     "log_evidence",
     "conditional_evidence",
     "log_likelihood",
-    "joint_log_likelihood",
 }
 
 
@@ -42,12 +44,68 @@ def _censoring(result):
     return np.full(len(frame), "detected")
 
 
-def rank(results, criterion="bic", *, maximize=None, penalty=0.0, include_failed=False):
-    """Return sorted results. Callables receive one FitResult and default to minimizing."""
+def _same_inputs(left, right):
+    """Compare the resolved measurements in a common column order."""
+    a, b = left._engine.data, right._engine.data
+    if set(a.names) != set(b.names):
+        return False
+    # A population model can include exact predictors in the joint density.
+    if {a.names[i] for i in left._engine.cols} != {b.names[i] for i in right._engine.cols}:
+        return False
+    order = None
+    if a.names != b.names:
+        order = torch.tensor([b.names.index(k) for k in a.names], device=b.values.device)
+    for key in ("values", "minus", "plus", "covariance"):
+        x, y = getattr(a, key), getattr(b, key)
+        if order is not None:
+            y = y.index_select(1, order)
+            if key == "covariance":
+                y = y.index_select(2, order)
+        if not torch.equal(x, y.to(x.device)):
+            return False
+    return True
+
+
+def _validate_comparison(comparison):
+    if comparison not in ("auto", "structural", "predictive"):
+        raise ValueError("comparison must be 'auto', 'structural' or 'predictive'")
+
+
+def _check_inputs(fits, comparison, criterion=None):
+    _validate_comparison(comparison)
+    if all(_same_inputs(fits[0], fit) for fit in fits[1:]):
+        return True
+    if isinstance(criterion, str) and criterion.lower() in _JOINT_OR_PREDICTOR:
+        raise ValueError("Joint and predictor log scores require the same measured inputs")
+    if comparison == "structural":
+        raise ValueError(
+            "Structural comparisons require the same measured inputs. Retain every predictor "
+            "and fix the excluded coefficient to zero in the reduced equation"
+        )
+    if comparison == "auto":
+        warnings.warn(
+            "Candidates use different measured inputs. A better score may reflect additional "
+            "predictive information. Set comparison='structural' to require matched inputs "
+            "or comparison='predictive' to compare the available features.",
+            UserWarning,
+            stacklevel=3,
+        )
+    return False
+
+
+def rank(
+    results, criterion="bic", *, maximize=None, penalty=0.0, include_failed=False, comparison="auto"
+):
+    """Return sorted results. Callables receive one FitResult and default to minimizing.
+
+    The default warns about differing inputs. Structural comparisons require the same
+    measurements. Predictive comparisons allow candidates to use different features.
+    """
     if isinstance(results, Results):
         results = results.fits
     items = results.items() if hasattr(results, "items") else enumerate(results)
     rows = []
+    eligible = []
     common = None
     common_folds = None
     for label, result in items:
@@ -73,11 +131,13 @@ def rank(results, criterion="bic", *, maximize=None, penalty=0.0, include_failed
         else:
             score = result.score(criterion, penalty=penalty)
         if include_failed or (result.converged and np.isfinite(score)):
+            eligible.append(result)
             rows.append(
                 dict(
                     id=label,
                     equation=result.model.equation,
                     fitted_equation=result.fitted_equation,
+                    predictors=result._engine.data.names[:-1],
                     score=score,
                     converged=result.converged,
                     **result.stats,
@@ -85,7 +145,9 @@ def rank(results, criterion="bic", *, maximize=None, penalty=0.0, include_failed
             )
     if not rows:
         raise ValueError("No eligible results. Check convergence, statistics and criterion")
-    return pd.DataFrame(rows).sort_values(
+    table = pd.DataFrame(rows)
+    table["same_inputs"] = _check_inputs(eligible, comparison, criterion)
+    return table.sort_values(
         ["score", "complexity"],
         ascending=[not _higher(criterion, maximize), True],
         kind="stable",
@@ -96,10 +158,14 @@ def rank(results, criterion="bic", *, maximize=None, penalty=0.0, include_failed
 def pareto_front(results, criterion="bic", **kwargs):
     """Keep nondominated (complexity, score) pairs, retaining exact ties."""
     table = rank(results, criterion, **kwargs)
+    return _front(table, criterion, kwargs.get("maximize"))
+
+
+def _front(table, criterion, maximize):
     # A missing score cannot establish a Pareto trade-off, even when the
     # caller wants to include finite scores from unconverged optimizations.
     table = table[np.isfinite(table.score)]
-    direction = -1 if _higher(criterion, kwargs.get("maximize")) else 1
+    direction = -1 if _higher(criterion, maximize) else 1
     x, y = table.complexity.to_numpy(), direction * table.score.to_numpy()
     keep = [not ((x <= a) & (y <= b) & ((x < a) | (y < b))).any() for a, b in zip(x, y)]
     return table[keep].sort_values("complexity", ignore_index=True)
@@ -141,6 +207,16 @@ class Results:
         return pareto_front(self, criterion, **kwargs)
 
     def cross_validate(self, folds=5, *, random_state=42, statistics=False):
+        if "source_row" in self.lineage:
+            warnings.warn(
+                "Cross-validation holds the supplied search archive fixed. If these rows "
+                "informed discovery, use nested_validate with a training-only discover callback.",
+                UserWarning,
+                stacklevel=2,
+            )
+        return self._cross_validate(folds, random_state, statistics)
+
+    def _cross_validate(self, folds, random_state, statistics):
         self.cv_failures = {}
         for label, result in self.fits.items():
             try:
@@ -153,7 +229,7 @@ class Results:
                 )
         return self
 
-    def calibrate(self):
+    def calibrate(self, *, comparison="auto"):
         """Enumerate all winner intervals of -2 log Z_cond + 2 lambda complexity."""
         valid = {label: r.cv for label, r in self.fits.items() if r.cv is not None}
         if not valid:
@@ -161,6 +237,7 @@ class Results:
         folds = next(iter(valid.values())).predictions.fold
         if not all(cv.predictions.fold.equals(folds) for cv in valid.values()):
             raise ValueError("All models require identical validation folds")
+        same_inputs = _check_inputs([self.fits[k] for k in valid], comparison)
         hulls = {}
         for f in pd.unique(folds):
             rows = []
@@ -189,6 +266,7 @@ class Results:
             path.append(dict(lower=lo, upper=hi, penalty=lam, nll=nll / len(folds), **winners))
         path = pd.DataFrame(path)
         path["chosen"] = path.index == path.nll.idxmin()
+        path["same_inputs"] = same_inputs
         return path
 
     def plot_pareto(self, criterion="bic", *, ax=None, **kwargs):
@@ -197,7 +275,7 @@ class Results:
         if ax is None:
             _, ax = plt.subplots(figsize=(7, 4), layout="constrained")
         table = self.rank(criterion, **kwargs)
-        front = self.pareto_front(criterion, **kwargs)
+        front = _front(table, criterion, kwargs.get("maximize"))
         ax.scatter(table.complexity, table.score, c="#7796b4", alpha=0.6)
         ax.plot(front.complexity, front.score, "o-", color="#097662")
         ax.set(
@@ -433,16 +511,27 @@ class EquationLibrary:
         criterion="cv_nll",
         maximize=None,
         penalties=None,
+        comparison="auto",
+        archive_independent=False,
         **kwargs,
     ):
         """Score the selection procedure on untouched outer folds.
 
         With penalties, retune the symbolic penalty by inner validation NLL,
         rerunning discovery on each inner training set. Otherwise select among
-        each outer training library's fixed candidates by inner CV.
+        each outer training library's fixed candidates by inner CV. Declare
+        archive_independent=True only for a fixed archive obtained independently
+        of these observations. For estimates of performance use the outer metrics.
         """
         if "cv" in kwargs:
             raise ValueError("Use inner_folds and folds for nested validation")
+        _validate_comparison(comparison)
+        if discover is None and self._raw is not None and archive_independent is not True:
+            raise ValueError(
+                "A supplied search archive may already have seen the outer test rows. "
+                "Pass a training-only discover callback or set archive_independent=True "
+                "for an archive obtained independently of these observations"
+            )
         if "constraints" in kwargs:
             kwargs["constraints"] = as_bounds(kwargs["constraints"])
         if penalties is not None:
@@ -461,6 +550,25 @@ class EquationLibrary:
         elif not callable(criterion) and not criterion.lower().startswith("cv_"):
             raise ValueError("Choose a cv_ criterion or a callable using inner CV results")
 
+        if discover is None:
+            discovery = "independent_archive" if self._raw is not None else "fixed"
+        elif penalties is None:
+            discovery = "outer_train"
+            warnings.warn(
+                "Discovery sees the inner validation rows. Inner scores can be optimistic. "
+                "Report outer metrics and use a penalties grid to repeat discovery inside "
+                "each inner split.",
+                UserWarning,
+                stacklevel=2,
+            )
+        else:
+            discovery = "inner_train"
+        score_source = "outer_train_symbolic" if penalties is not None else "inner_cv"
+        if callable(criterion):
+            score_source = "custom"
+        elif discovery == "outer_train":
+            score_source = "inner_cv_after_discovery"
+
         frame = pd.DataFrame(data)
         rng = np.random.default_rng(random_state)
         rows = np.arange(len(frame))
@@ -471,14 +579,25 @@ class EquationLibrary:
                 measurements[name] = kwargs.pop(name)
         selections, predictions, tuning, candidates = [], [], [], []
         fits, lineage, failures = {}, {}, {}
+        search_libraries = WeakSet()
 
         def train_library(train, key, *, cv=None):
             training = frame.iloc[train]
             lib = self if discover is None else discover(training.copy())
             if not isinstance(lib, EquationLibrary) or lib.target != self.target:
                 raise ValueError("discover must return an EquationLibrary with the same target")
-            batch = lib.fit(training, **_subset(measurements, frame, train), cv=cv, **kwargs)
+            if discover is not None and lib._raw is not None:
+                if lib is self or lib in search_libraries:
+                    raise ValueError(
+                        "discover must repeat the search instead of reusing the original archive"
+                    )
+                search_libraries.add(lib)
+            batch = lib.fit(training, **_subset(measurements, frame, train), **kwargs)
+            if cv is not None:
+                # The archive's provenance has already been resolved for this split.
+                batch._cross_validate(cv, random_state, statistics=False)
             lineage[key] = batch.lineage
+            lineage[key].attrs["training_positions"] = tuple(map(int, train))
             errors = dict(batch.failures)
             for name, result in batch.fits.items():
                 if not result.converged:
@@ -498,7 +617,7 @@ class EquationLibrary:
             if penalties is None:
                 batch = train_library(train, (fold, None), cv=inner)
                 eligible = {k: fit for k, fit in batch.fits.items() if fit.cv is not None}
-                ranked = rank(eligible, criterion, maximize=maximize)
+                ranked = rank(eligible, criterion, maximize=maximize, comparison=comparison)
             else:
                 losses = np.zeros(len(penalties))
                 for part in pd.unique(inner):
@@ -506,7 +625,8 @@ class EquationLibrary:
                     subset = train_library(train[inner != part], (fold, part))
                     cache = {}
                     for i, value in enumerate(penalties):
-                        name = subset.rank("symbolic", penalty=value).at[0, "id"]
+                        chosen = subset.rank("symbolic", penalty=value, comparison=comparison).iloc[0]
+                        name = chosen["id"]
                         if name not in cache:
                             cache[name] = predict(subset[name], valid).nll.to_numpy().sum()
                         losses[i] += cache[name]
@@ -516,6 +636,9 @@ class EquationLibrary:
                                 inner_fold=part,
                                 penalty=value,
                                 id=name,
+                                predictors=chosen.predictors,
+                                same_inputs=chosen.same_inputs,
+                                score_source="inner_validation",
                                 n=len(valid),
                                 nll=cache[name] / len(valid),
                             )
@@ -524,11 +647,13 @@ class EquationLibrary:
                     raise ValueError(f"Nonfinite inner log loss in fold {fold}")
                 penalty = float(penalties[losses.argmin()])
                 batch = train_library(train, (fold, None))
-                ranked = batch.rank("symbolic", penalty=penalty)
+                ranked = batch.rank("symbolic", penalty=penalty, comparison=comparison)
             name = ranked.at[0, "id"]
             winner = fits[fold] = batch[name]
             candidates.append(
-                ranked[["id", "equation", "score"]].assign(fold=fold, rank=ranked.index + 1)
+                ranked[["id", "equation", "score", "predictors", "same_inputs"]].assign(
+                    fold=fold, rank=ranked.index + 1, discovery=discovery, score_source=score_source
+                )
             )
             report = predict(winner, test)
             predictions.append(report.assign(fold=fold, _position=test))
@@ -539,6 +664,10 @@ class EquationLibrary:
                     equation=winner.model.equation,
                     penalty=penalty,
                     score=ranked.at[0, "score"],
+                    predictors=ranked.at[0, "predictors"],
+                    same_inputs=ranked.at[0, "same_inputs"],
+                    discovery=discovery,
+                    score_source=score_source,
                     n_train=len(train),
                     n_test=len(test),
                 )

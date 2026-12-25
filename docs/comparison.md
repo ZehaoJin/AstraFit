@@ -64,6 +64,45 @@ An unavailable auxiliary log score is skipped unless `include_failed=True`
 requests all rows. The Pareto front always requires finite scores. Only
 compare joint scores when the models describe the same observations.
 
+## Choose the comparison target
+
+Suppose x is noisy and z is correlated with its true value. An equation
+that observes both x and z may predict better because z helps recover x,
+even when z has zero direct effect. Choose the question before ranking.
+
+| Goal | Setting | Interpretation |
+|---|---|---|
+| Inspect an existing comparison | `comparison="auto"` (default) | Warn when the eligible fits used different measurements. |
+| Test whether a coefficient is needed | `comparison="structural"` | Require matched measurements. Keep all predictors in both fits. |
+| Compare forecasts with different available features | `comparison="predictive"` | Allow different inputs. Prefer held-out conditional scores such as `cv_nll`. |
+
+For example, retain z in both measurement models and fix its slope to
+zero in the reduced equation. Here both x and z have measurement error.
+
+```python
+paired = data.assign(z=0.7 * x + rng.normal(0, 0.2, len(x)))
+family = af.EquationLibrary({
+    "reduced": af.Model("a+b*x+c*z", fixed={"c": 0.0}),
+    "full": "a+b*x+c*z",
+})
+batch = family.fit(paired, errors={"x": 0.05, "z": 0.1}, strict=True)
+print(batch.rank("bic", comparison="structural")[["id", "score", "predictors"]])
+```
+
+Ranking, Pareto selection, calibration and nested validation all accept
+`comparison`. The ranking table lists each candidate's `predictors` and
+sets `same_inputs` for the whole comparison. The check aligns columns
+by name and compares observed values, resolved error widths on both sides,
+covariances and predictors included in the joint density. Shared predictor
+names alone are insufficient. Named joint and predictor log scores always
+require matched inputs. Check that any custom score uses compatible data.
+
+Matching measurements cannot establish that assumptions about populations,
+domains, priors or error distributions are correct. For a correlated exact
+covariate, consider the joint population model and examine sensitivity to
+that choice. Never add artificial measurement noise to force a predictor
+into the population model.
+
 ## Estimate performance after selection
 
 ```python
@@ -106,6 +145,9 @@ three groups and enough observations remain.
 - `lineage[(fold, None)]` maps each outer training archive. Inspect
   `failures` for exceptions, optimizer failures and unsuccessful CV.
   A split without an eligible candidate stops the assessment.
+  For each lineage table, `.attrs["training_positions"]` records the
+  zero-based row positions passed to fitting and, when requested, discovery.
+  These positions distinguish repeated DataFrame index labels.
 
 ## Include discovery and tuning
 
@@ -135,10 +177,18 @@ Seed stochastic searches explicitly. Keep preprocessing, hyperparameter
 choices and search data inside each training partition. An archive discovered
 on all rows cannot be validated retroactively by splitting those same rows.
 
+For a fixed `from_pysr` library, ordinary cross-validation warns that the
+search is held fixed. Nested validation requires a training-only `discover`
+callback or `archive_independent=True`. Use the latter only when the search
+archive was obtained independently of every observation in this evaluation.
+Returning the same imported library object from different discovery calls
+raises an error. AstraFit cannot detect a callback reading held-out data
+from a closure, a cache or a different file.
+
 Without `penalties`, discovery runs once per outer training set, then
-inner CV compares those fixed forms. Their inner scores may be optimistic
-because discovery already saw the inner validation rows. Report performance
-using the outer predictions.
+inner CV compares those fixed forms. AstraFit warns that their inner scores
+may be optimistic because discovery already saw the inner validation rows.
+Report performance using the outer predictions.
 
 With a finite nonnegative penalty grid, discovery runs again on every
 **inner** training split. Each penalty selects a candidate by
@@ -150,6 +200,17 @@ the winner on the outer test rows. This requires MAP with statistics
 enabled and finite conditional evidence. `tuning` reports mean validation
 loss and row counts for each inner fold and penalty. Inner archives are
 indexed by `(fold, inner_fold)` in `lineage`.
+
+Inspect `discovery` and `score_source` in `selections` and `candidates`.
+The discovery labels distinguish prespecified candidates (`fixed`),
+an imported `independent_archive`, discovery on each `outer_train`
+partition and discovery repeated on each `inner_train` partition.
+For fixed forms, `inner_cv` is an inner score. For an outer-only search,
+`inner_cv_after_discovery` flags reuse of discovery rows. A callable
+criterion is labeled `custom`. With penalty tuning, `outer_train_symbolic`
+is the score from fitting the full outer training partition. Held-out
+inner loss appears in `tuning` with `score_source="inner_validation"`.
+Use `metrics` for the pooled estimate on the untouched outer rows.
 
 For PySR archives, `library.search_archive` returns a copy of the original
 table with all metadata and duplicate rows. `library.lineage` lists one

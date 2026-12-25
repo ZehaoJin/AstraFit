@@ -7,7 +7,7 @@ The model follows the marginalization approach of
 measurement-error regression as in [Kelly](https://arxiv.org/abs/0705.2774).
 AstraFit adapts the SRBH pipeline to arbitrary tables. Observations are
 independent across rows. For one row, let $\xi$ be the true values of the
-predictors that have measurement error in at least one row. Entirely exact
+predictors that have measurement error in at least one row. By default, entirely exact
 columns enter the equation as fixed covariates.
 
 $$
@@ -21,6 +21,33 @@ exclusions and any domain predicate in physical predictor units. Its population 
 row. A contrast can include exact covariates. An exact measurement in an
 otherwise noisy column fixes that component for the row and informs the
 population fit. There is no per-observation optimization over $\xi$.
+
+### Mixing noisy and exact predictors
+
+If an exact covariate $W$ predicts a noisy predictor's true value $X$,
+ignoring that dependence can transfer part of the slope of $X$ to $W$.
+Prediction accuracy alone can miss this error. With `population="joint"`, the
+population coordinates $\xi$ include both $X$ and $W$. Before any cuts,
+conditioning a joint Gaussian on the observed $w$ gives
+
+$$
+E[X\mid w]=\mu_X+T_{XW}T_{WW}^{-1}(w-\mu_W),\qquad
+\operatorname{Var}(X\mid w)=T_{XX}-T_{XW}T_{WW}^{-1}T_{WX}.
+$$
+
+The measurement model then updates $X$ using its reading. The exact
+coordinates have zero measurement error, contribute their density to the
+joint fit and retain zero posterior variance. Physical support applies
+to the joint population. A fixed Gaussian mixture naming every predictor
+can encode a calibrated alternative. At least one predictor must be noisy.
+
+Use this model when a continuous joint distribution is credible. A binary
+indicator or fixed experimental setting may call for separate strata or a
+different design. Check coefficient sensitivity. Raw joint log scores
+include the density of $W$ only when $W$ is modeled, so do not rank those
+scores against the default. Compare held-out conditional predictions.
+
+### Measurement errors
 
 For jointly Gaussian measurement errors, the observed predictor and
 response noises may have row-dependent covariance
@@ -124,7 +151,9 @@ of numerical weights and have a different meaning from posterior chain ESS.
 
 For one noisy predictor with symmetric measurement widths and unrestricted
 support, `integration="normal_grid"` gives an independent deterministic
-calculation. Additional exact predictors are allowed. At each Gaussian
+calculation. Additional exact predictors are allowed outside the population.
+The grid needs one population coordinate, so use quadrature for a joint
+population that also models exact covariates. At each Gaussian
 component the engine evaluates the nonlinear equation at equally spaced
 midpoints between −12 and +12 standard deviations of the conditional
 predictor distribution. The weights are proportional to the standard normal
@@ -199,9 +228,9 @@ $\log B-\log A$ (predictors) and $\log C-\log B$ (conditional).
 The predictive distribution uses the weights of $B$. A fixed mixture
 uses the sum of component integrals with original component probabilities
 for each of $A,B,C$ before division. Its surviving population weights
-are proportional to component probability times allowed mass. Entirely
-exact covariates enter all three integrals as constants. For an exact
-cell in an otherwise uncertain predictor, $B,C$ use the observed value
+are proportional to component probability times allowed mass. Exact
+covariates outside the population enter all three integrals as constants.
+For any exact cell inside the population, $B,C$ use the observed value
 and its population density while $A$ integrates that predictor.
 
 For one constrained direction and a Gaussian affine update, sum interval
@@ -322,8 +351,14 @@ MAP is defined with respect to **log scatter**. A normalized custom density
 on positive physical scatter contributes its log density plus log scatter
 to this objective. The standard lognormal prior is unchanged. Its pull can
 be substantial near the measurement floor, especially for small samples.
-The warning when the estimate falls below the median lower response width
-is a heuristic. Try alternate scales and compare a fixed zero model where
+The diagnostic `noise_scale` is the median predicted measurement SD after
+subtracting the modeled intrinsic contribution in variance units. For
+$N$ rows, core scatter $s$ and noise scale $u$, the weak-scatter warning
+requires both $s\le u$ and $s^2\le 2\sqrt{2/N}(u^2+s^2)$. The latter
+threshold is twice an approximate Gaussian standard error of a variance
+estimate. Its accuracy can change with heterogeneous errors, fitted nuisance
+parameters, censoring and heavy tails. Use it as a prompt to check sensitivity.
+Try alternate scales and compare a fixed zero model where
 supported. Fixed scatter contributes no free coordinate, penalty or prior.
 At zero the response kernel is used directly when the propagated variance
 also vanishes. Requiring positive response widths avoids singular conditional

@@ -119,11 +119,12 @@
           <label class="full">CSV path<input id="path" placeholder="data.csv" spellcheck="false"></label>
           <div class="full" id="csv-template" hidden>
             <span>Suggested CSV header</span>
+            <small>Only the listed columns are read. Check which variables are exact. Map other error headers under Error sources.</small>
             <code id="csvHeader"></code>
           </div>
           <label>Estimator<select id="estimator"><option value="map">MAP</option><option value="ml">Maximum likelihood</option></select></label>
           <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="normal_grid">Normal grid · 1 noisy predictor</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
-          <label>Predictor population<select id="population"><option value="full">Full covariance</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed Gaussian mixture</option></select><small>Describes the true predictors. Set instrument correlations under <a href="#measurement-errors">measurement errors</a>.</small></label>
+          <label>Predictor population<select id="population"><option value="full">Full covariance · noisy inputs</option><option value="joint">Joint Gaussian · include exact inputs</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed mixture · noisy inputs</option><option value="mixture_all">Fixed mixture · all inputs</option></select><small>Use a joint population if exact inputs help predict uncertain ones. Set instrument correlations under <a href="#measurement-errors">measurement errors</a>.</small></label>
           <label>Cross-validation<select id="cv">
             <option value="">Off</option><option value="3">3 folds</option><option value="5">5 folds</option><option value="10">10 folds</option>
             <option value="custom">Custom fold count</option><option value="column">Predefined folds (CSV)</option>
@@ -137,7 +138,7 @@
           <p id="cvError" class="option-error full" role="alert" hidden></p>
         </div>
         <div id="mixtureFields" class="options" hidden>
-          <p class="full note">Enter calibrated values as JSON arrays in the displayed order of noisy predictors. Recheck the order after renaming variables. <a href="observation.html#calibrated-predictor-mixtures">Mixture guide</a></p>
+          <p class="full note">Enter calibrated values as JSON arrays in the displayed predictor order. Recheck the order after renaming variables. <a href="observation.html#calibrated-predictor-mixtures">Mixture guide</a></p>
           <div class="full">Predictor order &nbsp;<code id="mixtureNames"></code></div>
           <label class="full">Component weights<textarea id="mixtureWeights" rows="1" spellcheck="false"></textarea></label>
           <label class="full">Mean vectors<textarea id="mixtureMeans" rows="2" spellcheck="false"></textarea></label>

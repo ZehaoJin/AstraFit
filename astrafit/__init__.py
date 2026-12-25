@@ -8,7 +8,7 @@ from .population import GaussianMixture
 from .selection import EquationLibrary, NestedResult, Results, pareto_front, rank
 from .symbolic import Template, complexity, deduplicate, parameterize, simplify
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 __all__ = [
     "Model",
     "fit",

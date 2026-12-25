@@ -1,7 +1,7 @@
 <main class="inside choices">
   <div class="intro">
     <div><h1>Automatic decisions</h1>
-      <p>Change the inputs to see which calculation AstraFit chooses. Each path was checked against the v1.3.0 engine.</p>
+      <p>Change the inputs to see which calculation AstraFit chooses. Each path was checked against the v1.4.0 engine.</p>
     </div>
   </div>
   <div class="decision-layout" id="routing">
@@ -81,11 +81,11 @@
     <details id="input-rules">
       <summary>Names, missing errors and measurement covariance</summary>
       <p>A name present in the table becomes a predictor unless declared as a coefficient. Ordinary unknown names are fitted. Missing indexed predictors such as x_3 raise an error. Explicit parameter names or strict mode catch misspellings. An explicit error entry wins over paired widths, then symmetric widths, then zero if the column is absent. Only a complete pair is usable.</p>
-      <p>Any positive width activates the predictor column. A zero-width cell in that column still pins the true value for its row. An entirely exact predictor stays outside the population fit. New data cannot introduce uncertainty on a predictor trained as exact. A nonzero measurement covariance requires two positive, symmetric widths. <a href="options.html#fit-errors">Inspect input rules</a>.</p>
+      <p>Any positive width activates the predictor column. A zero-width cell in that column still pins the true value for its row. An entirely exact predictor stays outside the default population fit. With <code>population="joint"</code> or a fixed mixture covering all predictors it helps infer the noisy inputs. Its measurement error remains zero. New data cannot introduce uncertainty on a predictor trained as exact. A nonzero measurement covariance requires two positive, symmetric widths. <a href="options.html#fit-errors">Inspect input rules</a>.</p>
     </details>
     <details id="prior-rules">
       <summary>Priors, training scales and fixed parameters</summary>
-      <p>With free scatter, MAP resolves <code>scatter_prior=None</code> to a lognormal prior with median 0.4 and log SD 1. ML drops prior terms. Fixed scatter removes its prior and optimization coordinate. A fixed value of zero requires positive response errors for all observed rows and rules out robust scatter. If exact detections can be interpolated, the screen can reject ML or named half-Cauchy fits and withhold ML scores under lognormal MAP.</p>
+      <p>With free scatter, MAP resolves <code>scatter_prior=None</code> to a lognormal prior with median 0.4 and log SD 1. The weak-scatter warning uses the predictive noise scale and sample size. Check prior sensitivity and consider a posterior upper limit. ML drops prior terms. Fixed scatter removes its prior and optimization coordinate. A fixed value of zero requires positive response errors for all observed rows and rules out robust scatter. If exact detections can be interpolated, the screen can reject ML or named half-Cauchy fits and withhold ML scores under lognormal MAP.</p>
       <p>Training predictor means and sample SDs set the default reference scales. A supplied fixed Gaussian mixture is reordered by predictor name. Physical cuts reweight components by surviving probability. Bounds automatically truncate and renormalize normal coefficient priors. A custom prior must include its own normalization. <a href="options.html#fit-scatter-prior">Inspect scatter choices</a>.</p>
     </details>
     <details id="solver-rules">
@@ -106,7 +106,7 @@
     <details id="validation-rules">
       <summary>Validation, ranking and search imports</summary>
       <p>Integer folds are assigned by a seeded permutation. Calling <code>Model.cross_validate</code> uses ordinary fit statistics by default. <code>fit(cv=...)</code>, <code>FitResult.cross_validate</code> and <code>Results.cross_validate</code> skip auxiliary scores in the folds unless requested separately. Calibration of a symbolic penalty needs MAP fold evidence.</p>
-      <p>PySR import simplifies numeric templates automatically. Ranking drops failed and nonfinite candidates by default and breaks ties by complexity. BIC is minimized. Only log evidence, its conditional alias and log likelihood default to maximization. Callables default to minimization. With checkpointing enabled, verified full fits can be restored. Validation folds are recomputed. <a href="options.html#stage-compare">Explore model comparison</a>.</p>
+      <p>PySR import simplifies numeric templates automatically. Ranking drops failed and nonfinite candidates by default and breaks ties by complexity. BIC is minimized. Log evidence and log likelihood, including their joint and predictor components, default to maximization. Use structural comparison to enforce the same inputs. When testing a search, rerun discovery within training folds or use an independent archive. Callables default to minimization. With checkpointing enabled, verified full fits can be restored. Validation folds are recomputed. <a href="options.html#stage-compare">Explore model comparison</a>.</p>
     </details>
   </div>
 </main>

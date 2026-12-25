@@ -66,8 +66,12 @@ mixed = af.fit("a+b*x", data, {"x": 0.1, "y": 0.1}, population=population,
 ```
 
 Specify K positive normalized weights, K by D means and K positive definite
-D by D covariance matrices in physical units. Names must match exactly the
-predictors with uncertain measurements. Predictor order is matched by name.
+D by D covariance matrices in physical units. Supply the names of all noisy
+predictors or, to condition on exact covariates, the names of **all**
+predictors. The latter represents a joint density for noisy and exact
+predictors. Exact values can then shift the component probabilities and
+the distribution of the noisy predictors within each component. Include
+at least one noisy predictor. Predictor order is matched by name.
 The components are **fixed externally**, so population priors and `reference`
 are unnecessary. The package does not learn mixture parameters or propagate
 their calibration uncertainty. Do not estimate them using held-out data.

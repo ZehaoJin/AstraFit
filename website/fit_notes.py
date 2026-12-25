@@ -132,14 +132,14 @@ FIT = {
         "AstraFit learns a joint Gaussian for predictors with measurement error.",
         "The full model learns means, widths and correlations before physical cuts. "
         "`diagonal` omits correlations. Supply an `af.GaussianMixture` for fixed external "
-        "weights, means and covariances covering exactly the noisy predictors. Entirely "
-        "exact columns bypass population fitting.",
+        "weights, means and covariances for noisy inputs or all predictors. Use `joint` "
+        "to learn a Gaussian including exact covariates. Their measurement errors stay zero.",
         'population="diagonal"',
     ),
     "reference": (
         "predictors",
         "Training means and sample standard deviations set the population prior scales.",
-        "Supply (center, positive width) per noisy predictor. The MAP prior on its mean "
+        "Supply (center, positive width) per modeled predictor. The MAP prior on its mean "
         "has that center and twice the width as its SD. The population width has that "
         "median and log SD 1. Constant noisy columns need a positive reference scale. "
         "Fixed mixtures supply their own scales and reject reference priors.",
@@ -159,7 +159,7 @@ FIT = {
         "Quadrature evaluates nonlinear equations at possible true inputs. Affine "
         "relations can still use analytic formulas. Split predictor errors, multiple "
         "active limits or a bound with a split or censored response can require Sobol "
-        "points even in tangent mode. Nonlinear tangents trigger a warning. The deterministic `normal_grid` option uses one unrestricted noisy predictor with symmetric errors.",
+        "points even in tangent mode. Nonlinear tangents trigger a warning. The deterministic `normal_grid` option requires one unrestricted population coordinate with symmetric errors. Exact covariates must stay outside this population.",
         'integration="quadrature"',
     ),
     "samples": (

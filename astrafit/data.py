@@ -361,9 +361,10 @@ class Observations:
         )
 
 
-def limits(obs, constraints, center, scale):
+def limits(obs, constraints, center, scale, *, columns=None):
     """Transform constraints to training coordinates and condition on exact columns."""
     names = obs.names[:-1]
+    active = list(obs.active) if columns is None else columns
     bounds = []
     for b in as_bounds(constraints):
         if not set(b.weights) <= set(names):
@@ -375,23 +376,23 @@ def limits(obs, constraints, center, scale):
         observed = obs.values[fixed, :-1] @ w
         if ((observed < b.lower) | (observed > b.upper)).any():
             raise ValueError("An exact observation violates a latent bound")
-        h = w[list(obs.active)]
+        h = w[active]
         if h.any():
-            w[list(obs.active)] = 0
+            w[active] = 0
             shift = obs.values[:, :-1] @ w + center @ h
             bounds.append((h * scale, b.lower - shift, b.upper - shift))
-    validate_contrasts(obs, bounds)
+    validate_contrasts(obs, bounds, active)
     return bounds
 
 
-def validate_contrasts(obs, bounds):
+def validate_contrasts(obs, bounds, active):
     if len(bounds) > 1:
         H = torch.stack([b[0] for b in bounds])
         if torch.linalg.matrix_rank(H) < len(bounds):
             raise ValueError(
                 "Combine parallel limits into one Bound. Require independent contrasts"
             )
-        noisy = obs.plus[:, list(obs.active)] > 0
+        noisy = obs.plus[:, active] > 0
         for mask in noisy.unique(dim=0):
             G = H[:, mask]
             if G.numel() and torch.linalg.matrix_rank(G) < G.any(1).sum():

@@ -47,7 +47,7 @@
             <p>With <a href="guide.html#install">AstraFit installed</a>, run <code>python fit.py</code> in the folder containing both files.</p>
             <p data-result></p>
             <p data-warnings hidden></p>
-            <p class="rep-meta">The plots replay fits recorded with AstraFit 1.2.2. The objects and random draws stay fixed across settings. <a href="examples/record_lesson.py" download>Download the full simulation</a>.</p>
+            <p class="rep-meta">The plots replay fits recorded with AstraFit 1.4.0. The objects and random draws stay fixed across settings. <a href="examples/record_lesson.py" download>Download the full simulation</a>.</p>
           </div>
         </section>
 
@@ -93,7 +93,7 @@
       <div data-chapter="Results &amp; assessment">
         <section id="read-fit" data-short="Parameter estimates &amp; uncertainties" data-trace="results" data-rule="warning-rules" data-fields="summary latex uncertainty level" data-search="Parameter uncertainty. Standard errors, covariance and posterior sampling.">
           <h1>How well does the fit constrain each parameter?</h1>
-          <p>All three fits to the 64 objects converged without warnings. Each dot marks an estimate, and the dashed lines mark the true values. As x gets noisier, compare the size of each error bar with the estimate itself.</p>
+          <p>All three fits to the 64 objects converged. At x errors of 0.4 and 0.9 the fit warns that intrinsic scatter may be hard to resolve. Each dot marks an estimate, and the dashed lines mark the true values. As x gets noisier, compare the size of each error bar with the estimate itself.</p>
           <div data-lab="estimates"></div>
           <p>Convergence tells you how the search ended. It cannot tell you how tightly the data constrain every parameter. On real data, inspect warnings, compare plausible priors and examine uncertainty near physical boundaries.</p>
           <p class="technical">A local standard error describes curvature near the estimate. The covariance matrix also records how estimates move together. Strong asymmetry and boundaries can make a symmetric error bar misleading.</p>

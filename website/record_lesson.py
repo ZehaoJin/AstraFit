@@ -1,6 +1,7 @@
 """Reproduce the guide's measurement experiments on 64 simulated objects.
 
-    python -m pip install astrafit==1.2.2
+    # From a local AstraFit 1.4.0 source directory, install with
+    python -m pip install .
     python record_lesson.py
 
 For parallel recording on a multi-core machine, add --workers 4.
@@ -78,7 +79,8 @@ def record(group):
         result = af.fit("a*x+b", data, **opts)
         warnings = result.diagnostics["warnings"]
         baseline = group == (0.35, 0.2, False, False, 0) and sigma in (0, 0.4, 0.9)
-        if not result.converged or (baseline and warnings):
+        if not result.converged or (baseline and any(
+                not w.startswith("Scatter may be hard to resolve.") for w in warnings)):
             raise RuntimeError(f"Check the fit at {sigma}, {group}: {result.diagnostics}")
         row = {
             "sigma": sigma,
@@ -144,7 +146,7 @@ def main(workers=1):
         'for (const c of lessonData.measurements) {\n'
         '  for (const k of ["x","y","trueY","lower","upper"]) c[k] = lessonData.vectors[c[k]];\n'
         '}\n',
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
 
 

@@ -158,7 +158,7 @@ function renderRows(force=false) {
 function syncOptions(){
   const map=val("estimator")==="map",fixed=!!val("fixedScatter");
   const prior=map&&!fixed,half=val("scatterPrior")==="half_cauchy";
-  el("mixtureFields").hidden=val("population")!=="mixture";
+  el("mixtureFields").hidden=!["mixture","mixture_all"].includes(val("population"));
   el("cvCountLabel").hidden=val("cv")!=="custom";
   el("cvColumnLabel").hidden=val("cv")!=="column";
   el("sampleCountLabel").hidden=val("samples")!=="custom";
@@ -414,11 +414,13 @@ function buildScript(){
   if(!val("path"))throw Error("Enter a CSV path in Fit options.");
   // Keep calibrated column order stable when the same equation is rearranged.
   const noisy=predictors.filter(n=>rows.get(n).err!=="none").sort();
-  const normalGrid=noisy.length===1&&rows.get(noisy[0]).err==="symmetric"&&!constraints.length&&!gaps&&!domain;
+  const joint=["joint","mixture_all"].includes(val("population"));
+  if(joint&&!noisy.length)throw Error("A joint population needs at least one uncertain predictor.");
+  const normalGrid=(!joint||predictors.length===1)&&noisy.length===1&&rows.get(noisy[0]).err==="symmetric"&&!constraints.length&&!gaps&&!domain;
   if(val("integration")==="normal_grid"&&!normalGrid)
-    throw Error("Normal grid requires one noisy predictor with symmetric errors and no predictor limits, gaps or domain. Choose quadrature for this setup.");
-  const mixture=val("population")==="mixture";
-  const population=mixture?mixtureCode(noisy):null;
+    throw Error("Normal grid requires one population coordinate with symmetric measurement errors and no predictor cuts. Choose quadrature for this setup.");
+  const mixture=["mixture","mixture_all"].includes(val("population"));
+  const population=mixture?mixtureCode(joint?[...predictors].sort():noisy):null;
   const cols=[];
   const all=new Set(), names=[response,...predictors];
   const widths=withFeedback("widthError",()=>errorWidths.compile(names,params,all,cols));
@@ -560,7 +562,8 @@ function highlight(code){
 // Never put a custom expression, file path or column name in the fragment.
 function guideReturnLink(){
   if(["column","custom"].includes(val("cv"))||val("samples")==="custom")return "";
-  if(el("integration").disabled||val("integration")==="normal_grid")return ""; // Active gaps and domain rules require the Builder.
+  if(el("integration").disabled||val("integration")==="normal_grid"||
+     !["full","diagonal"].includes(val("population")))return ""; // Advanced choices stay in the Builder.
   if(selectedNames().some(n=>rows.get(n).err!=="none"&&rows.get(n).widthSource!=="default"))return "";
   const rho=measurementPairs.guideRho();
   if(rho===null)return "";
