@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pandas as pd
 import torch
+from scipy.optimize import minimize_scalar
 
 from .data import Observations, as_bounds
 from .engine import Regression
@@ -59,7 +60,7 @@ def _attempt(problem, start, regularize, curvature=True):
     return second
 
 
-def _solve(problem, start, regularize, curvature=True):
+def _multistart(problem, start, regularize, curvature):
     """Optional reproducible dispersed starts in the same objective and measure."""
     if problem.o.starts == 1 or not problem.size:
         return _attempt(problem, start, regularize, curvature)
@@ -84,6 +85,66 @@ def _solve(problem, start, regularize, curvature=True):
     best = min(candidates, key=lambda v: (not v[0], v[1]))
     fit = _attempt(problem, best[2], regularize, curvature)
     fit.message += f" | {sum(c[0] for c in candidates)}/{problem.o.starts} starts converged"
+    return fit
+
+
+def _solve(problem, start, regularize, curvature=True):
+    """Check direct and auxiliary ML solutions near the scatter boundary.
+
+    The log-scatter gradient is the variance score times 2*s**2. A step
+    straight to the numerical floor can therefore pass even a strict
+    gradient test at a point with a strong ascent direction in variance.
+    """
+    fit = _multistart(problem, start, regularize, curvature)
+    if regularize or not problem.fit_scatter:
+        return fit
+    noise = torch.maximum(problem.m.ym, problem.m.yp).median()
+    if not problem.at_scatter_floor(fit) and float(fit.args[1]) >= 0.01 * float(noise):
+        return fit
+
+    # Scan the actual ML objective at fixed nuisance estimates. This also
+    # handles asymmetric, censored, correlated and latent-predictor models
+    # without substituting a homoscedastic Gaussian approximation.
+    j = problem.k - 1
+    trial = fit.z.clone()
+
+    def loss(log_s):
+        trial[j] = log_s
+        value = float(problem.objective(trial, False).detach())
+        return value if math.isfinite(value) else math.inf
+
+    grid = np.linspace(problem.low[j], problem.high[j], 33)
+    values = [loss(u) for u in grid]
+    best = int(np.argmin(values))
+    tolerance = max(1e-7, 64 * math.ulp(fit.nll))
+    if values[best] >= fit.nll - tolerance:
+        # A numerical lower limit can itself cut off the optimum when the
+        # response units are very small compared with scatter_median.
+        if (problem.at_scatter_floor(fit)
+                and loss(grid[0] - math.log(10)) < fit.nll - tolerance):
+            fit.success = False
+            fit.message += " | ML scatter floor truncates likelihood. Rescale scatter_median"
+        elif not math.isfinite(values[best]):
+            fit.success = False
+            fit.message += " | ML scatter boundary could not be verified"
+        else:
+            fit.message += " | ML scatter boundary checked"
+        return fit
+
+    # Polish the best slice location, then reoptimize *all* parameters.
+    # Retain a failed status if the joint solver loses a demonstrated gain.
+    interval = (grid[max(0, best - 1)], grid[min(best + 1, len(grid) - 1)])
+    refined = minimize_scalar(loss, bounds=interval, method="bounded", options={"xatol": 1e-9})
+    value, trial[j] = min((values[best], grid[best]), (refined.fun, refined.x))
+    try:
+        retry = _attempt(problem, trial, False, curvature)
+        if retry.success and retry.nll <= value + tolerance:
+            retry.message += " | restarted after ML scatter boundary check"
+            return retry
+    except (RuntimeError, ArithmeticError, ValueError):
+        pass
+    fit.success = False
+    fit.message += " | ML scatter boundary check found an unrecovered likelihood gain"
     return fit
 
 
@@ -290,6 +351,10 @@ class Model:
                     warnings.append("ML did not converge. AIC/BIC unavailable")
             except (RuntimeError, ArithmeticError, ValueError) as exc:
                 warnings.append(f"ML criteria failed: {exc}")
+            for key in (
+                "ml_joint_log_likelihood", "ml_predictor_log_likelihood", "ml_conditional_deviance"
+            ):
+                stats.setdefault(key, math.nan)
         for name in ("aic", "bic", "log_evidence", "neg2log_evidence"):
             stats.setdefault(name, math.nan)
         return FitResult(self, model, joint, fit, stats, warnings)
@@ -306,6 +371,7 @@ class FitResult:
     """Fit in physical units. The Hessian is in internal optimizer coordinates."""
 
     def __init__(self, spec, model, problem, fit, stats, warnings):
+        warnings.extend(model.data.warnings)
         self.model = spec
         self._engine = model
         self.device = str(model.device)

@@ -14,7 +14,7 @@ FIT = {
     "errors": (
         "measurements",
         "AstraFit reads error columns and treats missing error columns as exact.",
-        "An explicit entry overrides that variable’s columns. Supply a width, column name, "
+        "Likely unused error headers are reported in diagnostics. An explicit entry overrides that variable’s columns. Supply a width, column name, "
         "vector, (minus, plus) tuple or N × 2 array. Otherwise a complete `_std_minus` and "
         "`_std_plus` pair wins for each row. The aliases `_std_-` and `_std_+` also work. "
         "Choose one naming convention per variable. Two blanks fall back to `_std`, then zero if "
@@ -71,7 +71,7 @@ FIT = {
         "Numeric constants in the equation retain their written values.",
         "Enable for an equation from a numeric search. AstraFit creates coefficient "
         "slots such as `p0` and `p1` with starting values from the literals, leaves "
-        "exponents fixed and can combine redundant constants. It retains the original "
+        "zeros and numeric exponents fixed and can combine redundant constants. It retains the original "
         "complexity. Omit `parameters` in this mode.",
         "parameterize=True",
     ),

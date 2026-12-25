@@ -20,7 +20,7 @@ The guide has eight topics in three chapters. Each figure leads into **AstraFit 
 
 ## Technical reference
 
-In the [code walkthrough](dist/flow.html#measurements), follow one of the 240 synthetic observations through the v1.2.2 code. Start with observation 23 (DataFrame index 22). Select a dot or enter a row number. Follow **True predictors** to see the weighted distribution of x₃, **Row likelihood** to compare integration settings, and **Parameter updates** to replay the joint MAP fit. The three branches after **Fit result** cover predictions, intervals and model comparison. Use **Read the Python source** in each step for the exact functions and line ranges.
+In the [code walkthrough](dist/flow.html#measurements), follow one of the 240 synthetic observations through the current code. Start with observation 23 (DataFrame index 22). Select a dot or enter a row number. Follow **True predictors** to see the weighted distribution of x₃, **Row likelihood** to compare integration settings, and **Parameter updates** to replay the joint MAP fit. The three branches after **Fit result** cover predictions, intervals and model comparison. Use **Read the Python source** in each step for the exact functions and line ranges.
 
 Use [Options & defaults](dist/options.html) to search the 34 optional arguments of `af.fit`, all exported functions and classes, public methods, properties and stored attributes. The comparison at the top separates ordinary Python defaults from choices made in the example and the builder. Each step of the walkthrough links to the corresponding filter. Expand an argument for an example or a method for its signature and source.
 
@@ -41,7 +41,7 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 
 The generated `af.fit()` call omits settings that match AstraFit’s defaults. It keeps explicit coefficient names and `strict_names=True`. The notebook example includes `integration="quadrature"` because AstraFit normally uses the tangent method. If you specify gaps or a domain rule, AstraFit selects quadrature automatically.
 
-AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.2.2 to use all builder options. Install the plot extra for residual plots.
+AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.2.3 to use all builder options. Install the plot extra for residual plots.
 
 For a MAP fit select **Joint posterior** under **Uncertainty intervals**. The default blocked sampler adds a separate step for free intrinsic scatter. For historical chains choose **Mixed** (v1.2.1) or **Random walk** (earlier versions). Review the printed diagnostics before using any intervals.
 

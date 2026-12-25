@@ -47,6 +47,23 @@ Missing predictors are failures. Inspect `fits.failures` and
 `fits.cv_failures` or pass `strict=True` for fitting errors. Set model-specific
 rules explicitly if candidate predictors differ.
 
+### Check templates and score direction
+
+Search conversion keeps literal zeros and numeric exponents fixed, including
+fractional powers. Thus `0*x1` retains the measurement without fitting an effect,
+and `(2*x)**2` keeps the multiplier squared. A search that proposes `2*x**2`
+has an unrestricted multiplier. The two families must remain distinct even
+when their initial predictions agree. For a free term starting at zero or an
+adjustable exponent, use a named model such as `af.Model("a*x**b", initial={"a": 2, "b": 1.7})`.
+Check the predictor domain before freeing a fractional power.
+
+Ranking and Pareto selection maximize log likelihoods and log evidences by
+default, including their joint and predictor components. Use `maximize=False`
+to override direction. BIC, AIC and negative log loss are minimized.
+An unavailable auxiliary log score is skipped unless `include_failed=True`
+requests all rows. The Pareto front always requires finite scores. Only
+compare joint scores when the models describe the same observations.
+
 ## Estimate performance after selection
 
 ```python

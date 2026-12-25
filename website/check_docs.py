@@ -182,7 +182,7 @@ assert demo_file.read_bytes() == (root / "record_lesson.py").read_bytes()
 ast.parse(demo_file.read_text(encoding="utf8"))
 lesson = (dist / "lesson-data.js").read_text(encoding="utf8").split("const lessonData = ")[1]
 demo = json.loads(lesson.splitlines()[0].removesuffix(";"))
-assert demo["version"] == flow.select_one(".brand span").get_text() == "1.2.2"
+assert demo["version"] == "1.2.2" and "AstraFit 1.2.2" in (root / "learn.html").read_text(encoding="utf8")
 assert len(demo["y"]) == len(demo["trueY"]) == len(demo["truth"]) == 64
 assert [c["sigma"] for c in demo["cases"]] == [0, .4, .9]
 assert demo["grid"] == {

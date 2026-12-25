@@ -20,6 +20,12 @@ result = model.fit(data)
 A DataFrame or mapping of columns can also be passed directly. Uncertainty
 specifications have the following precedence, independently in every row.
 
+AstraFit records likely unused error headers such as `x_err` and `sigma_x` in
+`result.diagnostics["warnings"]`. Map them explicitly, for example
+`errors={"x": "x_err"}`. It never guesses the intended error scale. Asymmetric
+widths describe true minus measured residuals under the two-piece model.
+Check the catalog convention before using quoted percentiles as widths.
+
 1. An explicit `errors` dictionary entry overrides corresponding error columns.
    Each value is a nonnegative scalar, a column name, a length-N vector, a tuple
    `(minus, plus)` or an N-by-2 array.
@@ -220,8 +226,10 @@ display(Math(result.latex(error=True)))
 
 `af.simplify(text)` performs symbolic simplification with fixed numbers.
 `af.parameterize(text, tie=True)` returns a `Template` with `equation`,
-`initial`, `complexity`, `original` and canonical `key`. Numeric literals
-become adjustable coefficients except in exponents. Equal magnitudes share
+`initial`, `complexity`, `original` and canonical `key`. Nonzero numeric literals
+become adjustable coefficients outside exponents. Literal zero stays fixed.
+Use named coefficients for an adjustable exponent or an initial value of zero.
+For `(2*x)**2` the amplitude remains a square. Equal magnitudes share
 a slot by default. Set `tie=False` for independent occurrences.
 `af.deduplicate(strings)` picks simple representatives. `af.complexity(text)`
 counts expression nodes before simplification. `Model.from_search` or

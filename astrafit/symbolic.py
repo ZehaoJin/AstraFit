@@ -148,7 +148,9 @@ def _parse(text, *, search=False, tie=True):
         if isinstance(node, ast.Constant) and type(node.value) in (float, int):
             if not -sys.float_info.max <= node.value <= sys.float_info.max:
                 raise ValueError("Nonfinite number")
-            if search and not fixed:
+            # A zero coefficient can deliberately keep a predictor in the
+            # measurement model without giving it a fitted structural effect.
+            if search and not fixed and node.value != 0:
                 key = node.value if tie else len(slots)
                 p = slots.setdefault(key, sp.Symbol(f"p{len(slots)}"))
                 seeds[p] = float(node.value)
@@ -258,12 +260,26 @@ class Template:
 
 
 def parameterize(text, *, tie=True):
-    """Turn search constants into slots. Preserve integer powers and multiplicities."""
+    """Turn nonzero search constants into slots, keeping numeric exponents fixed.
+
+    Equal magnitudes share a slot unless tie=False. Use named parameters for
+    a fitted exponent or a free coefficient initialized at zero.
+    """
     expr, seeds, _, size, tree = _parse(text, search=True, tie=tie)
     if tree is not None:
         return Template(ast.unparse(tree), {p.name: v for p, v in seeds.items()}, size, text)
     counts = Counter(v for v in sp.preorder_traversal(expr) if v in seeds)
     shared = {v for v, n in counts.items() if n > 1}
+
+    def simple_product(value):
+        # SymPy may distribute a power across a product or merge a tied
+        # factor with itself. A squared slot (or exp, abs, etc.) cannot be
+        # replaced by an unrestricted multiplier. Keep simple x/a ↔ b*x.
+        return all(
+            factor.is_number or factor in seeds
+            or (factor.is_Pow and factor.base in seeds and factor.exp == -1)
+            for factor in sp.Mul.make_args(value)
+        )
 
     def collapse(e):
         if e.is_Atom:
@@ -276,7 +292,9 @@ def parameterize(text, *, tie=True):
             independent_offset = e.is_Add and any(
                 term in seeds and term not in shared for term in scalar
             )
-            if value.free_symbols and (independent_offset or not (value.free_symbols & shared)):
+            if value.free_symbols and (
+                independent_offset or (simple_product(value) and not (value.free_symbols & shared))
+            ):
                 p = sp.Symbol(f"p{len(seeds)}")
                 seeds[p] = float(value.xreplace(seeds))
                 value = p

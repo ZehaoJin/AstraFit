@@ -137,7 +137,7 @@ on true inputs as appropriate and use direct quadrature for a nonlinear
 relation whose measured predictors may fall outside its domain.
 
 For domain-sensitive PySR equations, numerical slots follow their first
-appearance. Exponents remain fixed and equal magnitudes share a slot
+appearance. Zero and numeric exponents stay fixed. Equal magnitudes share a slot
 unless `tie=False`. Scalar groups and offsets are retained in this path.
 The comparison key preserves expression structure, so a library may
 contain more representatives than before. Check `library.lineage` and

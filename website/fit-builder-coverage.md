@@ -1,4 +1,4 @@
-# Fit Builder coverage for AstraFit 1.2.2
+# Fit Builder coverage for AstraFit 1.2.3
 
 The [Fit Builder](dist/index.html) generates a Python script for one equation. The CSV header preview in [Fit options](dist/index.html#fit-options) shows which columns the script reads. The tables cover all 34 optional keywords of `af.fit`. The equation and data are required inputs.
 

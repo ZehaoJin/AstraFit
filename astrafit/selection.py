@@ -15,14 +15,24 @@ from .model import Model, _metrics
 from .symbolic import Formula, parameterize, simplify
 
 
+_OPTIONAL_LOG_SCORES = {
+    "joint_log_evidence",
+    "predictor_log_evidence",
+    "ml_joint_log_likelihood",
+    "ml_predictor_log_likelihood",
+}
+_MAXIMIZE = _OPTIONAL_LOG_SCORES | {
+    "log_evidence",
+    "conditional_evidence",
+    "log_likelihood",
+    "joint_log_likelihood",
+}
+
+
 def _higher(criterion, maximize):
     if maximize is not None:
         return maximize
-    return isinstance(criterion, str) and criterion.lower() in (
-        "log_evidence",
-        "conditional_evidence",
-        "log_likelihood",
-    )
+    return isinstance(criterion, str) and criterion.lower() in _MAXIMIZE
 
 
 def _censoring(result):
@@ -56,7 +66,12 @@ def rank(results, criterion="bic", *, maximize=None, penalty=0.0, include_failed
             if common_folds is not None and not common_folds.equals(folds):
                 raise ValueError("Compare cross-validation scores on identical folds")
             common_folds = folds
-        score = result.score(criterion, penalty=penalty)
+        # Missing auxiliary fits have no log score. Keep unknown criteria
+        # as errors, including errors raised by user-supplied callables.
+        if isinstance(criterion, str) and criterion.lower() in _OPTIONAL_LOG_SCORES:
+            score = result.stats.get(criterion.lower(), math.nan)
+        else:
+            score = result.score(criterion, penalty=penalty)
         if include_failed or (result.converged and np.isfinite(score)):
             rows.append(
                 dict(
@@ -81,6 +96,9 @@ def rank(results, criterion="bic", *, maximize=None, penalty=0.0, include_failed
 def pareto_front(results, criterion="bic", **kwargs):
     """Keep nondominated (complexity, score) pairs, retaining exact ties."""
     table = rank(results, criterion, **kwargs)
+    # A missing score cannot establish a Pareto trade-off, even when the
+    # caller wants to include finite scores from unconverged optimizations.
+    table = table[np.isfinite(table.score)]
     direction = -1 if _higher(criterion, kwargs.get("maximize")) else 1
     x, y = table.complexity.to_numpy(), direction * table.score.to_numpy()
     keep = [not ((x <= a) & (y <= b) & ((x < a) | (y < b))).any() for a, b in zip(x, y)]

@@ -200,6 +200,35 @@ def _error(frame, name, spec):
     return lo, hi
 
 
+def _error_warnings(frame, keys, errors, correlations, covariance, censoring):
+    """Report likely error headers without silently choosing an interpretation."""
+    used = set(keys)
+    for spec in [*errors.values(), *(correlations or {}).values(),
+                 *(covariance or {}).values(), censoring]:
+        for arg in spec if isinstance(spec, tuple) else (spec,):
+            if isinstance(arg, str):
+                used.add(arg)
+            elif isinstance(arg, pd.Series) and arg.name in frame and arg.equals(frame[arg.name]):
+                used.add(arg.name)
+    for key in keys:
+        if errors.get(key) is None:
+            used.update(key + ext for ext in
+                        ("_std", "_std_minus", "_std_plus", "_std_-", "_std_+"))
+    unused = []
+    kind = r"(?:err(?:or)?|sigma|unc(?:ertainty)?|std(?:dev)?|sd|se)"
+    side = r"(?:_(?:minus|plus|lo|hi|lower|upper|[+-]))?"
+    for key in keys:
+        k = re.escape(key)
+        pattern = re.compile(rf"(?:{k}_{kind}|{kind}_{k}){side}", re.I)
+        unused.extend(c for c in frame if isinstance(c, str) and c not in used
+                      and pattern.fullmatch(c))
+    if not unused:
+        return ()
+    names = ", ".join(repr(c) for c in sorted(set(unused)))
+    return (f"Unused possible error columns: {names}. Map widths explicitly with errors= "
+            "or use <name>_std. Measurements without widths are treated as exact.",)
+
+
 @dataclass
 class Observations:
     frame: pd.DataFrame
@@ -211,6 +240,7 @@ class Observations:
     active: tuple
     has_response: bool = True
     censoring: np.ndarray | None = None
+    warnings: tuple[str, ...] = ()
 
     @classmethod
     def read(
@@ -243,6 +273,7 @@ class Observations:
             raise ValueError(f"Unknown error keys: {sorted(unknown)}")
         values = tensor(np.column_stack([_values(frame, k) for k in keys]))
         bars = [_error(frame, k, errors.get(k)) for k in keys]
+        warnings = _error_warnings(frame, keys, errors, correlations, covariance, censoring)
         lo, hi = (tensor(np.column_stack(vals)) for vals in zip(*bars))
         wide = torch.maximum(lo, hi)
         S = torch.diag_embed(wide.square())
@@ -303,7 +334,7 @@ class Observations:
             if ((lo[:, -1] != hi[:, -1]) & ~detected).any():
                 raise ValueError("Censored rows require symmetric response errors")
             censoring = censoring.copy()
-        return cls(frame, keys, values, lo, hi, S, cols, has_response, censoring)
+        return cls(frame, keys, values, lo, hi, S, cols, has_response, censoring, warnings)
 
     def to(self, device):
         """Move numerical data once, keeping row labels and source columns on the host."""
@@ -326,6 +357,7 @@ class Observations:
             self.active,
             self.has_response,
             None if self.censoring is None else self.censoring[indices],
+            self.warnings,
         )
 
 

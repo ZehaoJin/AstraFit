@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.3
+
+- Check the likelihood near zero intrinsic scatter for both direct ML fits
+  and the auxiliary ML fit used by AIC and BIC. Retry interior solutions
+  and withhold unreliable scores when the check fails.
+- Maximize joint log scores in rankings and Pareto comparisons.
+- Preserve literal zeros, powers and sign restrictions in imported equations.
+  Replace a literal zero with a named coefficient to fit a term from zero.
+- Include likely unused error headers in diagnostics. The Fit Builder prints
+  warnings even when full diagnostics are disabled.
+
 ## 1.2.2
 
 - Improve exploration of small intrinsic scatter. The new default

@@ -511,6 +511,7 @@ function buildScript(){
   if(el("stats").checked)lines.push("print(result.stats)");
   if(el("predict").checked)lines.push('print(result.predictions["true_mean"])');
   if(el("diagnostics").checked)lines.push("print(result.diagnostics)");
+  else lines.push('for warning in result.diagnostics["warnings"]:', '    print("AstraFit:", warning)');
   if(el("latent").checked)lines.push("print(result.latent_means, result.latent_sd)");
   if(cv)lines.push("print(result.cv.metrics)");
   if(el("checkIntegration").checked)lines.push("print(result.check_integration())");

@@ -34,7 +34,7 @@ API = {
     "Model.from_search": (
         "equation", "Turn a numeric equation into an unfitted model.",
         "AstraFit creates coefficient names and starting values from the numeric literals. "
-        "Equal magnitudes share a coefficient unless you set `tie=False`. Exponents stay fixed. "
+        "Equal magnitudes share a coefficient unless you set `tie=False`. Zeros and numeric exponents stay fixed. "
         "Original expression complexity carries over unless overridden. Pass other model "
         "settings here and fitting options to the subsequent `fit` call.",
     ),
@@ -104,7 +104,7 @@ API = {
     "parameterize": (
         "equation", "Convert numeric constants to adjustable coefficients.",
         "Eligible literals become `p0`, `p1` and so on. These names are reserved during "
-        "conversion. Signs remain in the expression and exponents stay fixed. Use "
+        "conversion. Squares keep their sign restriction. Zeros and numeric exponents stay fixed. Use "
         "`tie=False` for independent occurrences. Where safe, the converter can combine "
         "adjacent scalar factors and redundant offsets. Inspect the returned `Template`.",
     ),
