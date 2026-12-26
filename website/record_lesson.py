@@ -1,6 +1,6 @@
 """Reproduce the guide's measurement experiments on 64 simulated objects.
 
-    # From a local AstraFit 1.4.1 source directory, install with
+    # From a local AstraFit 1.4.2 source directory, install with
     python -m pip install .
     python record_lesson.py
 

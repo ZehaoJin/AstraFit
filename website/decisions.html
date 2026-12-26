@@ -1,7 +1,7 @@
 <main class="inside choices">
   <div class="intro">
     <div><h1>Automatic decisions</h1>
-      <p>Change the inputs to see which calculation AstraFit chooses. Each path was checked against the v1.4.1 engine.</p>
+      <p>Change the inputs to see which calculation AstraFit chooses. Each path was checked against the v1.4.2 engine.</p>
     </div>
   </div>
   <div class="decision-layout" id="routing">
@@ -95,7 +95,9 @@
     </details>
     <details id="warning-rules">
       <summary>Warnings, withheld errors and comparison scores</summary>
-      <p>A tangent discrepancy above 0.25 predicted SD or an integration effective count below 10% of the requested points prompts a warning. Neither warning changes the method or increases the grid. Use <a href="adaptive.html">adaptive integration</a> for a narrow peak with one unrestricted symmetric predictor, or <code>refine_integration()</code> to check doubled Sobol grids. Fixed domain rules require at least four effective samples in both integrals. A condition number above one million or a deficient coefficient rank prompts an identifiability warning.</p>
+      <p>AstraFit warns on nonlinear tangent fits with noisy predictors, even when the local discrepancy stays below 0.25 predicted SD. Run <code>check_integration(integration="auto")</code> and refit with the recommended method. Try <a href="adaptive.html">adaptive integration</a> for a narrow peak with one unrestricted symmetric predictor, or <code>refine_integration()</code> to check doubled Sobol grids. Fixed domain rules require at least four effective samples in both integrals. A condition number above one million or a deficient coefficient rank prompts an identifiability warning.</p>
+      <p>When the joint ML fit is available alongside MAP, a coefficient shift of at least two local MAP standard errors or a joint log likelihood gain of at least five nats prompts a prior check. Inspect centering and units. A warning can reflect a scientifically justified prior. A missing ML comparison leaves that question open.</p>
+      <p>Check the distribution of noisy measurements and whether exact predictors help explain them. For a single unrestricted Gaussian with at least 20 rows, absolute skewness at or above <code>max(0.75, 3√(6/n))</code> prompts a population check. Compare a calibrated mixture for asymmetric populations or a joint Gaussian for related exact and noisy inputs.</p>
       <p>Solver failure, a boundary or invalid curvature can suppress local standard errors and evidence. When <code>statistics=True</code>, MAP can add a predictor-only MAP fit and two ML fits for conditional evidence, AIC and BIC. With entirely exact predictors, the predictor-only terms are zero. <a href="options.html#api-fitresult-check-integration">Check integration</a> at fixed parameters or <a href="options.html#api-fitresult-sensitivity">refit scenarios</a>.</p>
     </details>
     <details id="sampling-rules">

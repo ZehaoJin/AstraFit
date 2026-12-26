@@ -84,10 +84,7 @@ class Regression:
             raise ValueError("integration must be 'tangent', 'quadrature', 'normal_grid' or 'adaptive'")
         self.gaussian_grid = options.integration in ("normal_grid", "adaptive")
         self.adaptive = None
-        if self.gaussian_grid and (
-            d != 1 or options.constraints or options.exclude or options.domain is not None
-            or (data.minus[:, self.cols[0]] != data.plus[:, self.cols[0]]).any()
-        ):
+        if self.gaussian_grid and not self.adaptive_eligible:
             raise ValueError(
                 f"{options.integration} requires one noisy predictor, symmetric predictor errors "
                 "and unrestricted support. Use integration='quadrature' for other cases"
@@ -655,6 +652,45 @@ class Regression:
                     risk |= ~self._exact[:, active[item.id]]
         return risk
 
+    @cached_property
+    def adaptive_eligible(self):
+        return (
+            self.d == 1 and not self.options.constraints and not self.options.exclude
+            and self.options.domain is None
+            and torch.equal(self.data.minus[:, self.cols[0]], self.data.plus[:, self.cols[0]])
+        )
+
+    def population_diagnostics(self, warnings):
+        """Screen measured training columns. This cannot identify the latent distribution."""
+        kind = "mixture" if self.mixture is not None else self.options.population
+        skewness = {}
+        flagged = []
+        threshold = max(0.75, 3 * math.sqrt(6 / self.n)) if self.n >= 20 else None
+        if self.data.active:
+            # Use only noisy measurements, including any exact cells within their columns.
+            readings = self.x[:, list(self.data.active)]
+            centered = readings - readings.mean(0)
+            scale = centered.square().mean(0).sqrt()
+            skews = (centered / scale.clamp_min(torch.finfo(scale.dtype).tiny)).pow(3).mean(0)
+            for j, skew, width in zip(self.data.active, skews.tolist(), scale.tolist()):
+                name = self.formula.variables[j]
+                skewness[name] = skew if width > 0 and math.isfinite(skew) else None
+                if (threshold is not None and skewness[name] is not None and abs(skew) >= threshold
+                        and self.mixture is None and not self.bounds and self.region is None):
+                    flagged.append(name)
+        if flagged:
+            warnings.append(
+                f"Skewed noisy measurements ({', '.join(flagged)}). A single Gaussian predictor "
+                "population can induce apparent curvature. Check measurement errors and compare "
+                "a scientifically calibrated GaussianMixture with sensitivity() before interpreting slopes or curvature"
+            )
+        return dict(
+            population=kind if self.d else "none",
+            predictor_skewness=skewness,
+            skewness_threshold=threshold,
+            skewed_predictors=tuple(flagged),
+        )
+
     def integration_diagnostics(self, predictions, warnings):
         """Summarize row checks for a fit or a fixed-parameter comparison."""
         ess = predictions.response_ess.to_numpy()
@@ -682,13 +718,19 @@ class Regression:
                 )
         if warnings is None:
             return checks
-        if not self.affine and self.options.integration == "tangent":
+        recommendation = None
+        if self.d and not self.affine:
+            # Match the same admissibility rules used to construct the engine.
+            recommendation = "adaptive" if self.adaptive_eligible else "quadrature"
+        if not self.affine and self.options.integration == "tangent" and self.d:
             method = "tangent+quadrature" if self.grid is not None else "tangent"
-            if predictions.tangent_error.max(skipna=False) <= 0.25:
-                warnings.append(
-                    "Tangent approximation for a nonlinear relation. Check integration='quadrature' "
-                    "even when local tangent errors are small"
-                )
+            err = predictions.tangent_error.max(skipna=False)
+            detail = ("Local error exceeds 0.25 response SD or is unavailable"
+                      if not math.isfinite(err) or err > 0.25 else "Small local errors can accumulate")
+            warnings.append(
+                f"Nonlinear tangent approximation. {detail}. Use check_integration(integration='auto') "
+                f"and refit with integration='{recommendation}' before interpreting curvature or rankings"
+            )
         elif self.grid is None:
             method = "analytic"
         elif self.parts:
@@ -715,7 +757,7 @@ class Regression:
                 f"Normal grid tail bound is large on {tail} row(s). Verify these scores "
                 "with a wider independent integration rule"
             )
-        return dict(integration_method=method, **checks)
+        return dict(integration_method=method, recommended_integration=recommendation, **checks)
 
     def _report(self, true, predicted, var, latent, C, weights, cond):
         shift = math.sqrt(2 / math.pi) * (self.ym - self.yp)

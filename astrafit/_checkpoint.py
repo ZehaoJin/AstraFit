@@ -95,6 +95,10 @@ def save(path, result):
         covariance=_matrix(cov) if np.isfinite(cov).all() else None,
         nll=-result.joint_log_likelihood,
         stats=[[k, _number(v)] for k, v in result.stats.items()],
+        ml_estimates=(
+            None if result.ml_coefficients is None
+            else [list(result.ml_coefficients.values()), result.ml_intrinsic_scatter]
+        ),
         gradient=float(info["gradient"]),
         message=info["message"],
         iterations=int(info["iterations"]),
@@ -126,6 +130,7 @@ def restore(path, spec, prepared):
             if state[name] is not None:
                 state[name] = np.asarray(state[name], dtype=float).reshape(size, size)
         stats = {k: math.nan if v is None else float(v) for k, v in state.pop("stats")}
+        ml_estimates = state.pop("ml_estimates")
         warnings = state.pop("warnings")
         modes = dict(
             start_solutions=state.pop("start_solutions", []),
@@ -135,7 +140,7 @@ def restore(path, spec, prepared):
         if state["logdet"] is None:
             state["logdet"] = math.nan
         fit = Solution(z=z, args=problem.decode(z)[0], success=True, **state)
-        result = FitResult(spec, model, problem, fit, stats, [])
+        result = FitResult(spec, model, problem, fit, stats, [], ml_estimates=ml_estimates)
         if not math.isclose(-result.joint_log_likelihood, fit.nll, abs_tol=1e-8, rel_tol=1e-10):
             raise ValueError("joint likelihood mismatch")
         result.diagnostics["warnings"] = list(warnings)

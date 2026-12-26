@@ -14,7 +14,7 @@ function fakeNode(){
     set selectedIndex(v){if(this.options)this.value=this.options[v]}};
 }
 const el=k=>nodes[k]??=fakeNode();
-const checks=["prefit","statistics","summary","latex","stats","predict","diagnostics","latent","checkIntegration","residualPlot","sensitivity"];
+const checks=["prefit","statistics","summary","latex","stats","predict","diagnostics","latent","checkIntegration","residualPlot","sensitivity","comparePopulation"];
 function openBuilder(hash=""){
   nodes={};
   for(const [k,values] of Object.entries({estimator:["map","ml"],population:["full","diagonal"],cv:["","3","5","10"]}))el(k).options=values;
@@ -260,7 +260,7 @@ run("init()");
 set({starts:"2",maxIter:"300",seed:"7",prefit:false,statistics:false,
   diagnostics:true,latent:true,checkIntegration:true,residualPlot:true});
 for(const kw of ["starts=2","max_iter=300","seed=7","prefit=False","statistics=False",
-  "result.diagnostics","latent_sd","check_integration()","plot_residuals()"])assert.ok(script().includes(kw),kw);
+  "result.diagnostics","latent_sd",'check_integration(integration="auto")','checks.attrs["integration"]',"plot_residuals()"])assert.ok(script().includes(kw),kw);
 invalid("starts","0");invalid("seed","-1");invalid("maxIter","1.5");
 run("init(); Object.assign(rows.get('b'),{initial:'1',priorMean:'0.5',priorSD:'.8'});rows.get('a').fixed='1.5';generate()");
 assert.match(script(),/fixed=\{"a": 1.5\}/);
@@ -275,7 +275,32 @@ for(const [key,value] of [["priorSD","0"],["fixed","1"],["max","0.1"],["initial"
   row[key]=old;run("generate()");assert.equal(el("copy").disabled,false);
 }
 run("init()");
+assert.equal(el("comparePopulationLabel").hidden,false);
+assert.equal(el("jointReview").hidden,false);
+set({comparePopulation:true,summary:false,diagnostics:false,stats:true});
+assert.ok(script().includes('"Including exact": {"population": "joint", "integration": "quadrature"}'));
+assert.ok(script().includes('for warning in result.diagnostics["warnings"]'));
+assert.ok(script().includes('print("ML for AIC/BIC", result.ml_coefficients'));
+assert.ok(script().includes('AIC and BIC use ML'));
+set({equation:"a+b*x_1",statistics:false});
+assert.doesNotMatch(script(),/ml_coefficients|AIC and BIC|Including exact/);
+assert.equal(el("comparePopulationLabel").hidden,true);
+assert.equal(el("comparePopulation").checked,false);
+assert.equal(el("powerReview").hidden,true);
+set({equation:"a*x_1^(-1.5) + x_1**2 + power_1*x_1**1.3e0"});
+assert.equal(el("powerReview").hidden,false);
+assert.equal(el("freePowers").hidden,false);
+el("freePowers").onclick();
+assert.equal(el("equation").value,"a*x_1^power_2 + x_1**2 + power_1*x_1**power_3");
+assert.equal(el("freePowers").hidden,true);
+assert.ok(script().includes('initial={"power_2": -1.5, "power_3": 1.3}'));
+set({equation:"a*x_1**1.5043",statistics:true});
+el("freePowers").onclick();
+assert.ok(script().includes('initial={"power_4": 1.5043}'));
+assert.equal(el("powerReview").hidden,true);
+run("init()");
 set({population:"joint"});
+assert.equal(el("jointReview").hidden,true);
 assert.match(script(),/population="joint"/);
 set({population:"mixture_all"});
 assert.equal(el("copy").disabled,true);
@@ -599,7 +624,7 @@ for(const part of ['population="diagonal"','cv=3,','device="cuda"',
   "robust=(0.02, 6)",'bounds={"a": (-1, 2)}','initial={"a": 1.3}','priors={"a": (0.75, 0.8)}',
   "result.sample_posterior(",'kind="measured", level=0.9',"result.diagnostics","result.stats",
   'result.predictions["true_mean"]',"result.latent_means","result.plot_residuals()",
-  "result.check_integration()","result.sensitivity(","result.latex(error=True)"])
+  'result.check_integration(integration="auto")',"result.sensitivity(","result.latex(error=True)"])
   assert.ok(customCode.includes(part),part);
 assert.doesNotMatch(customCode,/result\.summary/);
 el("starts").value="4";el("reset").onclick();

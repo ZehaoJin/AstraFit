@@ -82,6 +82,7 @@ function init() {
   for(const id of ["cvCount","cvColumn","sampleCount"])el(id).value="";
   for(const [id,value] of Object.entries(builderOnlyDefaults))el(id).value=value;
   el("prefit").checked=el("statistics").checked=true;
+  el("comparePopulation").checked=false;
   if(guided){
     rows.set("y",emptyRow("response",guideErrors[guide.y]));
     rows.set("x",emptyRow("predictor",guideErrors[guide.x],guide.limit==="none"?"":"0",guide.limit==="fraction"?"1":""));
@@ -222,8 +223,39 @@ function update() {
   }
   el("texCopy").disabled=!parsed;
   el("rawCopy").disabled=!val("equation");
+  const powers=parsed?.powers||[];
+  el("powerReview").hidden=!powers.length;
+  el("powerValues").textContent=powers.map(p=>p.value).join(", ");
+  el("freePowers").hidden=el("powerHelp").hidden=!powers.some(p=>!Number.isInteger(p.value));
   generate();
 }
+// Preserve literal multipliers, integer powers, whitespace and existing settings.
+el("freePowers").onclick=()=>{
+  if(!parsed)return;
+  const replacements=[];
+  let index=1;
+  for(const {start,end,value} of parsed.powers){
+    if(Number.isInteger(value))continue;
+    let name;
+    do{name="power_"+index++;}while(rows.has(name));
+    replacements.push({start,end,value,name});
+  }
+  if(!replacements.length)return;
+  let expression=source.value;
+  for(const {start,end,name} of [...replacements].reverse())
+    expression=expression.slice(0,start)+name+expression.slice(end);
+  if(expression.length>800){
+    el("notice").textContent="Shorten the equation before adding named exponents.";
+    return;
+  }
+  for(const {name,value} of replacements)
+    rows.set(name,{...emptyRow("coefficient"),initial:String(value)});
+  source.value=expression;
+  el("coefficient-options").open=true;
+  update();
+  el("notice").textContent="Review the new coefficient starts and keep the bases positive for fractional powers.";
+  source.focus();
+};
 function numericValue(raw,label) {
   if(!raw)return null;
   if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)||!Number.isFinite(Number(raw)))
@@ -445,6 +477,17 @@ function buildScript(){
   if(singleGrid&&!normalGrid)
     throw Error("Normal grid or adaptive integration requires one population coordinate with symmetric measurement errors and no predictor cuts. Choose quadrature for this setup.");
   const mixture=["mixture","mixture_all"].includes(val("population"));
+  const mixed=noisy.length>0&&predictors.length>noisy.length;
+  el("priorReview").hidden=val("estimator")!=="map"||!params.length;
+  el("mlReview").textContent=el("statistics").checked
+    ?"Compare MAP and ML in the output if the estimates differ."
+    :"Enable Compute model scores to check MAP against ML.";
+  el("populationReview").hidden=!noisy.length||mixture;
+  el("jointReview").hidden=!mixed||joint;
+  el("tangentReview").hidden=!noisy.length||val("integration")!=="tangent";
+  el("fitReview").hidden=["priorReview","populationReview","jointReview","tangentReview"].every(k=>el(k).hidden);
+  el("comparePopulationLabel").hidden=!mixed;
+  if(!mixed)el("comparePopulation").checked=false;
   const population=mixture?mixtureCode(joint?[...predictors].sort():noisy):null;
   const cols=[];
   const all=new Set(), names=[response,...predictors];
@@ -552,16 +595,33 @@ function buildScript(){
     lines.push("result = result.refine_integration(max_samples="+cap+")","");
   }
   if(el("summary").checked)lines.push("print(result.summary())");
+  else {
+    lines.push('print(result.estimator.upper(), result.coefficients, "scatter", result.intrinsic_scatter)');
+    if(val("estimator")==="map"&&el("statistics").checked)
+      lines.push("if result.ml_coefficients is not None:",
+        '    print("ML for AIC/BIC", result.ml_coefficients, "scatter", result.ml_intrinsic_scatter)');
+    lines.push('for warning in result.diagnostics["warnings"]:', '    print("AstraFit:", warning)');
+  }
   if(el("latex").checked)lines.push("print(result.latex(error=True))");
-  if(el("stats").checked)lines.push("print(result.stats)");
+  if(el("stats").checked){
+    if(el("statistics").checked)lines.push('print("AIC and BIC use ML. Log evidence uses MAP and a Laplace approximation when available.")');
+    lines.push("print(result.stats)");
+  }
   if(el("predict").checked)lines.push('print(result.predictions["true_mean"])');
   if(el("diagnostics").checked)lines.push("print(result.diagnostics)");
-  else lines.push('for warning in result.diagnostics["warnings"]:', '    print("AstraFit:", warning)');
   if(el("latent").checked)lines.push("print(result.latent_means, result.latent_sd)");
   if(cv)lines.push("print(result.cv.metrics)");
   if(el("checkIntegration").checked){
-    lines.push("print(result.check_integration())");
-    if(normalGrid)lines.push('print(result.check_integration(integration="normal_grid", samples='+Math.max(2048,2*samples)+'))');
+    lines.push('checks = result.check_integration(integration="auto")',
+      'print("Integration check", checks.attrs["integration"])', 'print(checks)');
+    if(normalGrid)lines.push('print("Normal grid check")','print(result.check_integration(integration="normal_grid", samples='+Math.max(2048,2*samples)+'))');
+  }
+  if(mixed&&el("comparePopulation").checked){
+    lines.push("","# Same measurements and quadrature in both refits. Compare direct effects, not joint scores.",
+      "print(result.sensitivity({",
+      '    "Noisy only": {"population": "full", "integration": "quadrature"},',
+      '    "Including exact": {"population": "joint", "integration": "quadrature"},',
+      "})[[\"converged\", \"coefficients\", \"intrinsic_scatter\", \"warnings\"]].to_string())");
   }
   if(prior&&el("sensitivity").checked){
     lines.push("","# Same prior median, different shapes. Inspect convergence and warnings.",
@@ -600,6 +660,7 @@ function highlight(code){
 // Only offer the reverse trip if the guide can reproduce the entire setup.
 // Never put a custom expression, file path or column name in the fragment.
 function guideReturnLink(){
+  if(el("comparePopulation").checked)return "";
   if(["column","custom"].includes(val("cv"))||val("samples")==="custom")return "";
   if(el("integration").disabled||["normal_grid","adaptive"].includes(val("integration"))||
      ["half_normal","exponential"].includes(val("scatterPrior"))||
@@ -639,6 +700,7 @@ function updateGuideReturn(){
   el("builderOnly").hidden=Boolean(link);
 }
 function generate(){
+  el("fitReview").hidden=el("comparePopulationLabel").hidden=true;
   syncRules();
   errorWidths.render();
   measurementPairs.render();

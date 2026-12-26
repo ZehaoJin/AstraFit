@@ -99,6 +99,8 @@ def signature(obj, name):
     """Show class constructors, keyword-only arguments and property access accurately."""
     label = ("af." if "." not in name else "") + name
     if isinstance(obj, ast.ClassDef):
+        if any(ast.unparse(base) == "UserWarning" for base in obj.bases):
+            return label
         if fields(obj):
             args = ", ".join(f.target.id + ("=" + default_text(f.value) if f.value else "")
                              for f in fields(obj))
@@ -172,6 +174,8 @@ def build_catalog(source, index):
         if isinstance(obj, ast.ClassDef):
             if fields(obj):
                 first, last = obj.lineno, fields(obj)[-1].end_lineno
+            elif any(ast.unparse(base) == "UserWarning" for base in obj.bases):
+                first, last = obj.lineno, obj.end_lineno
             else:
                 obj = member(obj, "__init__")
                 first, last = obj.lineno, obj.end_lineno

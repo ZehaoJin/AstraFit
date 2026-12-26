@@ -317,6 +317,43 @@ from the training values. The resulting evidence is empirical Bayes.
 Specify external references for a fixed prior. Priors must be transformed
 consistently when changing units or reparameterizing equations.
 
+### Checking prior sensitivity
+
+The default coefficient SD of 10 applies in the units of the equation.
+For example, a trend of 0.5 per year with mean 10 in the year 2000 has
+intercept −990 when expressed in raw calendar years. A zero-centered prior
+with SD 10 strongly penalizes that intercept. Center time at a meaningful
+epoch before specifying independent priors. Keeping the same numerical
+priors after shifting the origin changes their meaning. To preserve a
+physical prior, account for the induced dependence between intercept and
+slope, or fit in the coordinates in which the prior was specified.
+
+For a MAP fit with statistics enabled, the default summary shows the
+ML coefficients and scatter used in model scoring alongside the MAP
+estimates. Use `fit.ml_coefficients` and `fit.ml_intrinsic_scatter` to
+inspect these values. Both are `None` when no ML scores were computed.
+The equation, local errors, predictions and residual metrics describe
+the selected estimator.
+
+When both fits converge, inspect these entries in `fit.diagnostics`.
+
+| Entry | Meaning |
+|---|---|
+| `map_ml_shifts` | Signed (MAP − ML) difference for each free coefficient divided by its local MAP standard error. Coefficients without a finite positive standard error are omitted. |
+| `ml_log_likelihood_gain` | Joint log likelihood at the ML solution minus the joint log likelihood at the MAP solution, in nats. This includes any changes in scatter and population parameters. |
+| `map_ml_disagreement` | Flags an absolute shift of at least two local standard errors, a gain of at least five nats, or a materially worse ML optimum. Returns `None` if no comparison was possible. |
+
+The thresholds are prompts for review. They have no significance level.
+An informative prior can legitimately move the fit. Check the prior scale,
+bounds, alternative modes and integration settings before interpreting a
+discrepancy. A lower likelihood at the ML solution calls for checking the
+optimization. A small difference cannot establish that the priors or the
+predictor distribution are appropriate. With `statistics=False`, no
+auxiliary ML fit is run. Use `fit.sensitivity(scenarios)` to compare
+scientifically plausible priors.
+
+### Optimizer coordinates and curvature
+
 Internal coordinates, in order, are free coefficients, natural log scatter,
 standardized predictor means, natural logs of standardized population
 widths and the strict lower triangle of a unit-diagonal factor (row order).
@@ -360,6 +397,9 @@ $q$ be the number of free equation coefficients plus one if scatter is estimated
 are $D+2q$ and $D+q\log n$. These differences of information criteria use
 the cancellation of the shared population parameter count. In general,
 $D$ differs from the conditional deviance evaluated at the joint mode.
+For a MAP result the AIC and BIC use the separate ML fits. Substituting the
+displayed MAP estimates into a deviance plus penalty would give a different
+quantity. The log evidence uses the prior and the Laplace approximation.
 Do not compare the raw joint likelihoods of different predictor sets.
 
 Cross-validation uses the original observation order in its output. Log

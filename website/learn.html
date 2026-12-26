@@ -47,7 +47,7 @@
             <p>With <a href="guide.html#install">AstraFit installed</a>, run <code>python fit.py</code> in the folder containing both files.</p>
             <p data-result></p>
             <p data-warnings hidden></p>
-            <p class="rep-meta">The plots replay fits recorded with AstraFit 1.4.1. The objects and random draws stay fixed across settings. <a href="examples/record_lesson.py" download>Download the full simulation</a>.</p>
+            <p class="rep-meta">The plots replay fits recorded with AstraFit 1.4.2. The objects and random draws stay fixed across settings. <a href="examples/record_lesson.py" download>Download the full simulation</a>.</p>
           </div>
         </section>
 
@@ -55,6 +55,7 @@
           <h1>Which true inputs are plausible?</h1>
           <p>A noisy measurement can put 104% of a galaxy’s light in its bulge. The true fraction must lie between 0 and 1. Switch that restriction off, then narrow the spread of fractions in the population. How does the inferred mean change?</p>
           <div data-lab="population"></div>
+          <p>If an exact input helps predict a noisy one, compare slopes with <code>population="joint"</code> where a joint Gaussian is plausible. For skewed readings, check the measurement errors and try a calibrated mixture. Observed skewness alone cannot identify the true input distribution.</p>
           <p>A population model weights some values more heavily. A physical constraint rules values out entirely. Set limits using the physics of the quantity, independent of the extremes in your sample.</p>
           <p class="technical">This example holds the population fixed. For a reading x with Gaussian error, the density for the true input ξ is proportional to <span class="formula">p(x | ξ) p(ξ)</span> inside the allowed region, before using y. The shaded density is normalized over that region. An exact reading outside the allowed range is inconsistent with the model.</p>
           <p class="technical">By default AstraFit fits one Gaussian population for noisy predictors. With multiple predictors, full covariance allows correlations in the population. For distinct groups, the Builder accepts a <a href="observation.html#calibrated-predictor-mixtures">calibrated mixture</a>. Use <a href="domains.html">domains and exclusions</a> for gaps and joint restrictions.</p>
@@ -76,6 +77,7 @@
           <p>Suppose an earlier study suggests a slope near 1.35. The purple curve represents this prior knowledge. Start with four objects, then include all 64. Watch how the fitted slope changes when you combine the prior with the new data.</p>
           <div data-lab="estimation"></div>
           <p>The orange peak gives the <b>maximum likelihood (ML)</b> estimate from the observations. Weighting the likelihood by the prior gives the posterior. Its peak, in teal, gives the <b>maximum a posteriori (MAP)</b> estimate. Try different plausible priors to see whether your conclusion depends on that choice.</p>
+          <p>For a trend over calendar years, the intercept describes year zero. Try centering the years on a meaningful date and set an intercept prior for that date. Compare the MAP and ML predictions at the same years before drawing conclusions.</p>
           <p class="technical">Here only the slope is unknown. The intercept is 1, x is exact and the response variance is 0.35² + 0.20². With Gaussian errors and a normal prior, MAP is a precision-weighted average of the ML estimate and the prior mean. Each weight is the reciprocal of the corresponding variance.</p>
           <p class="technical">AstraFit defaults to MAP with coefficient priors centered at zero and SD 10. The default <a href="scatter-priors.html">lognormal scatter prior</a> has median 0.4 in y units and log SD 1. A coefficient bound restricts all candidate solutions. A fixed value removes a free parameter. A starting value only initializes a search and may change during prefit.</p>
         </section>
@@ -84,7 +86,7 @@
           <h1>When does a local approximation break down?</h1>
           <p>AstraFit can approximate a curve by a straight line tangent to it at the measured x. Increase the curvature or the x uncertainty. How far apart are the average predictions from the tangent and the curve?</p>
           <div data-lab="numerical"></div>
-          <p>The default tangent method is exact for a line. For strong curvature, try <b>quadrature</b>, which evaluates the curve at many possible inputs. Refit and compare the change in each estimate with its uncertainty.</p>
+          <p>The default tangent method is exact for a line. Even small local errors can add up for curves. Use <code>check_integration(integration="auto")</code> to compare scores at fixed parameters with adaptive integration when eligible or direct quadrature otherwise. Then refit and compare the change in each estimate with its uncertainty.</p>
           <p class="technical">Here the true input given the measurement has mean zero and standard deviation s. Averaging <span class="formula">1 + ξ + cξ²</span> gives 1 + cs², while the tangent gives 1. For the illustration, each dot represents the midpoint quantile of an equally probable interval. AstraFit uses scrambled Sobol points to integrate the likelihood numerically.</p>
           <p class="technical">Gaps and Boolean domains select quadrature automatically. In tangent mode some rows with asymmetric errors or constraints can still require numerical integration. Increase the 512-point default and change the seed to check accuracy. See <a href="decisions.html#routing">how AstraFit chooses a calculation</a>.</p>
         </section>

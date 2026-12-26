@@ -71,9 +71,18 @@ FIT = {
         "Numeric constants in the equation retain their written values.",
         "Enable for an equation from a numeric search. AstraFit creates coefficient "
         "slots such as `p0` and `p1` with starting values from the literals, leaves "
-        "zeros and numeric exponents fixed and can combine redundant constants. It retains the original "
+        "zeros and numeric exponents fixed by default and can combine redundant constants. It retains the original "
         "complexity. Omit `parameters` in this mode.",
         "parameterize=True",
+    ),
+    "refit_exponents": (
+        "equation",
+        "Numeric powers from a search stay fixed by default.",
+        "With `parameterize=True`, enable this to refit each fractional literal power "
+        "from its own seed. Integer powers stay fixed. Require positive bases for "
+        "fractional powers. Keep independently known powers fixed. Repeat discovery "
+        "inside training folds if the same observations informed the search.",
+        "refit_exponents=True",
     ),
     "tie": (
         "equation",
@@ -133,7 +142,9 @@ FIT = {
         "The full model learns means, widths and correlations before physical cuts. "
         "`diagonal` omits correlations. Supply an `af.GaussianMixture` for fixed external "
         "weights, means and covariances for noisy inputs or all predictors. Use `joint` "
-        "to learn a Gaussian including exact covariates. Their measurement errors stay zero.",
+        "to learn a Gaussian including exact covariates. Their measurement errors stay zero. "
+        "Skew in noisy inputs can mimic curvature. Check `predictor_skewness` and compare "
+        "an externally calibrated population before interpreting a new physical term.",
         'population="diagonal"',
     ),
     "reference": (
@@ -205,7 +216,8 @@ FIT = {
     "priors": (
         "optimizer",
         "Free MAP coefficients use independent normal priors centered at zero with SD 10.",
-        "Supply (mean, positive SD) pairs or `af.Prior(logpdf)` per free coefficient. "
+        "These priors use the fitted units and origin. Center large offsets such as years "
+        "at a meaningful reference before choosing scales. Supply (mean, positive SD) pairs or `af.Prior(logpdf)` per free coefficient. "
         "Normal priors are automatically truncated and normalized at coefficient bounds. "
         "Custom log densities must be normalized on the allowed interval and twice "
         "differentiable using PyTorch operations in physical units.",
@@ -283,7 +295,8 @@ FIT = {
         "results",
         "AstraFit runs auxiliary fits as needed for evidence, AIC and BIC.",
         "MAP compares joint and predictor-only Laplace evidence. AIC and BIC use "
-        "separate ML optima. Exact predictors need no predictor-only fit. Disable "
+        "separate ML optima. Compare `ml_coefficients` and `ml_intrinsic_scatter` to the MAP estimates. "
+        "Exact predictors need no predictor-only fit. Disable "
         "this option to skip comparison scores while keeping predictions, diagnostics "
         "and local standard errors when available.",
         "statistics=False",

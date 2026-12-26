@@ -174,6 +174,19 @@ When scatter is small compared with measurement noise, the default lognormal pri
 
 ### When a fit needs a closer check
 
+**New in 1.4.2.** Review `af.FitWarning` and `result.summary()` before
+interpreting coefficients. The summary distinguishes the fitted equation
+from the maximum-likelihood estimates used for AIC and BIC.
+
+- **Units and origin.** For a trend in calendar years, a default prior on
+  the intercept refers to year zero. Center time on a meaningful date and
+  set priors in those coordinates. [Check large MAP–ML shifts](docs/method.md#checking-prior-sensitivity).
+- **Population shape.** Skewed noisy measurements can make a straight law
+  look curved. Compare a [calibrated population](docs/observation.md#calibrated-predictor-mixtures)
+  and check whether exact covariates help recover noisy predictors.
+- **Nonlinear tangents.** Run `result.check_integration(integration="auto")`,
+  inspect individual score changes and refit when necessary.
+
 - **Weak scatter.** If external knowledge places 95% of the prior mass below
   0.2 response units, try `prior = af.calibrate_scatter(0.2, family="exponential")`
   and pass `**prior` to `af.fit`. Inspect `af.scatter_prior_mass(0.02, **prior)`.
@@ -225,7 +238,9 @@ fits = models.fit(
 )
 fits.cross_validate(folds=3)
 print(fits.failures, fits.cv_failures)
-print(fits.rank("cv_rmse")[["id", "cv_rmse", "cv_nll", "bic"]])
+table = fits.rank("cv_rmse")
+print(table[["id", "cv_rmse", "cv_nll", "bic", "integration_method", "warnings"]])
+print(table.attrs["omitted"])
 ```
 
 | Equation | Held-out RMSE | Held-out mean NLL | BIC |
@@ -234,6 +249,12 @@ print(fits.rank("cv_rmse")[["id", "cv_rmse", "cv_nll", "bic"]])
 | Quadratic | 0.444 | 0.591 | 290.526 |
 
 The exponential model has the lower root mean squared error (RMSE) on held-out rows, **0.196 versus 0.444**. Mean negative log likelihood (NLL) also uses held-out rows. The Bayesian information criterion (BIC) uses the full sample. Lower values are better for all three.
+
+When importing symbolic searches, check whether the search learned
+exponents on the same data. For positive bases, use
+`af.EquationLibrary.from_pysr(source, refit_exponents=True)` to refit
+fractional literal powers jointly. See the [search and comparison guide](docs/comparison.md#check-templates-and-score-direction)
+for integer powers, support and validation inside training folds.
 
 Use a [custom score](docs/api.md#search-archives-ranking-and-validation) to penalize complexity, or inspect the Pareto front to see which models offer the best scores at different complexities.
 

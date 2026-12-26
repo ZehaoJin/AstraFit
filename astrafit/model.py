@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, replace
 import math
+import sys
+import warnings as _warnings
 import numpy as np
 import pandas as pd
 import torch
@@ -16,6 +18,39 @@ from .inference import (
 )
 from ._summary import format_summary
 from .symbolic import Formula, parameterize
+
+
+class FitWarning(UserWarning):
+    """Review model assumptions or missing candidates before interpreting a fit."""
+
+
+def _warn_fit(message):
+    # Point to the caller across af.fit, Model.fit, and batch wrappers.
+    level = 2
+    frame = sys._getframe(1)
+    while frame and frame.f_globals.get("__package__") == __package__:
+        level += 1
+        frame = frame.f_back
+    _warnings.warn(message, FitWarning, stacklevel=level)
+
+
+def _alert(result):
+    """Emit one short advisory per public fit, never per draw or internal CV refit."""
+    d = result.diagnostics
+    issues = []
+    if d.get("map_ml_disagreement"):
+        issues.append("MAP and ML disagree, check centering and priors")
+    if d.get("skewed_predictors"):
+        issues.append("skewed measurements, check the predictor population")
+    if d.get("fixed_exponents"):
+        issues.append("imported exponents held fixed, check whether they were estimated")
+    if d["exact_covariates"] and d["population_columns"] and not result._engine.models_exact:
+        issues.append("exact covariates outside the population, consider population='joint'"
+                      + (" with integration='quadrature'" if result._engine.gaussian_grid else ""))
+    if d["integration_method"].startswith("tangent"):
+        issues.append(f"nonlinear tangent, compare integration='{d['recommended_integration']}'")
+    if issues:
+        _warn_fit(". ".join(issues) + ". See summary() for guidance.")
 
 
 def _metrics(df):
@@ -219,6 +254,37 @@ def _mode_checks(problem, fit, regularize, starts, warnings):
     return dict(start_solutions=solutions, start_disagreement=disagreement, sign_aliases=aliases)
 
 
+def _map_ml_checks(result, warnings):
+    """Screen existing fits for sensitivity to priors or different local solutions."""
+    if result.estimator != "map" or not result.converged or result.ml_coefficients is None:
+        return dict(map_ml_disagreement=None, map_ml_shifts={}, ml_log_likelihood_gain=None)
+    # Compare joint log likelihoods. The predictor-only optimum used in the
+    # conditional information criteria is a different fitted population.
+    gain = result.stats["ml_joint_log_likelihood"] - result.joint_log_likelihood
+    shifts = {
+        key: (result.coefficients[key] - result.ml_coefficients[key]) / se
+        for key, se in result.parameter_errors.items() if math.isfinite(se) and se > 0
+    }
+    large = [key for key, shift in shifts.items() if abs(shift) >= 2]
+    # The likelihood loss also works when a bound prevents computing SEs.
+    # These thresholds are prompts for review, not a test of significance.
+    disagreement = bool(large) or gain >= 5
+    if gain < -max(1e-6, 64 * math.ulp(result.joint_log_likelihood)):
+        disagreement = True
+        warnings.append(
+            "ML found a lower joint likelihood than MAP. Check optimizer starts and "
+            "integration accuracy before interpreting AIC/BIC"
+        )
+    elif disagreement:
+        detail = f" Shift of at least two local MAP SEs for {', '.join(large)}." if large else ""
+        warnings.append(
+            f"MAP and ML disagree.{detail} ML joint log likelihood gain = {gain:.4g}. "
+            "Check prior sensitivity, bounds and competing solutions. "
+            "For uncentered predictors, consider centering and setting priors in physical units"
+        )
+    return dict(map_ml_disagreement=disagreement, map_ml_shifts=shifts, ml_log_likelihood_gain=gain)
+
+
 def _scatter_checks(problem, scatter, predictions, warnings):
     """Separate predictive uncertainty from the intrinsic variance contribution."""
     options = problem.o
@@ -314,6 +380,7 @@ class Model:
         self.parameters = parameters
         self.strict_names = strict_names
         self.initial = initial
+        self._search_initial = False
         self.fixed = fixed
         self.bounds = bounds
         self.priors = priors
@@ -321,14 +388,27 @@ class Model:
         self.exclude = exclude
         self.domain = domain
         self.complexity = complexity
+        self.fixed_exponents = ()
+        self.refitted_exponents = ()
         if complexity is not None and (not math.isfinite(complexity) or complexity < 0):
             raise ValueError("Complexity must be a nonnegative finite number")
 
     @classmethod
-    def from_search(cls, equation, *, tie=True, **kwargs):
-        item = parameterize(equation, tie=tie)
+    def from_search(cls, equation, *, tie=True, refit_exponents=False, **kwargs):
+        """Convert a search equation, optionally estimating fractional powers."""
+        item = parameterize(equation, tie=tie, refit_exponents=refit_exponents)
+        return cls._from_template(item, **kwargs)
+
+    @classmethod
+    def _from_template(cls, item, **kwargs):
         kwargs.setdefault("complexity", item.complexity)
-        return cls(item.equation, parameters=list(item.initial), initial=item.initial, **kwargs)
+        use_search_seed = "initial" not in kwargs
+        kwargs.setdefault("initial", item.initial)
+        model = cls(item.equation, parameters=list(item.initial), **kwargs)
+        model._search_initial = use_search_seed
+        model.fixed_exponents = item.fixed_exponents
+        model.refitted_exponents = item.refitted_exponents
+        return model
 
     def _prepare(
         self, data, errors=None, *, correlations=None, covariance=None, censoring=None, **kwargs
@@ -343,6 +423,7 @@ class Model:
             self.parameters,
             strict_names=kwargs.pop("strict_names", self.strict_names),
         )
+        use_search_seed = self._search_initial and "initial" not in kwargs
         for key in ("initial", "fixed", "bounds", "priors", "constraints", "exclude", "domain"):
             if key not in kwargs and getattr(self, key) is not None:
                 kwargs[key] = getattr(self, key)
@@ -356,6 +437,10 @@ class Model:
         fixed = kwargs.get("fixed", {})
         free = [name for name in formula.params if name not in fixed]
         kwargs["initial"] = _vector(kwargs.get("initial"), free)
+        if use_search_seed:
+            # Imported seeds cover every slot. Explicit starts must still name free slots only.
+            for name in fixed:
+                kwargs["initial"].pop(name, None)
         options = Options(**kwargs)
         obs = Observations.read(
             frame,
@@ -374,6 +459,7 @@ class Model:
         result = self._fit(*problem)
         if cv is not None:
             result.cross_validate(cv)
+        _alert(result)
         return result
 
     def cross_validate(self, data, errors=None, *, folds=5, random_state=42, **kwargs):
@@ -437,6 +523,7 @@ class Model:
         starts = []
         fit = _solve(joint, start, map_mode, starts=starts)
         stats = {}
+        ml_estimates = None
         warnings = []
         if check_zero and (positive_at_zero or not map_mode) and joint.at_scatter_floor(fit):
             raise ValueError(
@@ -481,6 +568,7 @@ class Model:
                         aic=dev + 2 * k,
                         bic=dev + k * math.log(model.n),
                     )
+                    ml_estimates = (list(map(float, ml.args[0])), float(ml.args[1]))
                     for candidate, pr in [(ml, joint), (hx, host)]:
                         if candidate is None:
                             continue
@@ -502,7 +590,7 @@ class Model:
                 stats.setdefault(key, math.nan)
         for name in ("aic", "bic", "log_evidence", "neg2log_evidence"):
             stats.setdefault(name, math.nan)
-        result = FitResult(self, model, joint, fit, stats, warnings)
+        result = FitResult(self, model, joint, fit, stats, warnings, ml_estimates=ml_estimates)
         result.diagnostics.update(_mode_checks(joint, fit, map_mode, starts, warnings))
         return result
 
@@ -517,13 +605,33 @@ class CVResult:
 class FitResult:
     """Fit in physical units. The Hessian is in internal optimizer coordinates."""
 
-    def __init__(self, spec, model, problem, fit, stats, warnings):
+    def __init__(self, spec, model, problem, fit, stats, warnings, *, ml_estimates=None):
         warnings.extend(model.data.warnings)
+        fixed = model.options.fixed
+        held = tuple(p for p in spec.refitted_exponents if p in fixed)
+        fixed_exponents = spec.fixed_exponents + tuple(float(fixed[p]) for p in held)
+        if fixed_exponents:
+            values = ", ".join(map(str, fixed_exponents))
+            advice = []
+            if held:
+                advice.append(f"remove {', '.join(held)} from fixed to estimate those powers")
+            if spec.fixed_exponents:
+                advice.append(
+                    "use named powers or refit_exponents=True for fractional literals "
+                    "on positive bases"
+                )
+            warnings.append(
+                f"Fixed search exponents ({values}) are excluded from parameter counts "
+                f"and uncertainty. If learned on these data, {' and '.join(advice)}. "
+                "Repeat discovery inside training folds."
+            )
         if model.d and model.exact_covariates and not model.models_exact:
             warnings.append(
                 "The predictor population does not condition on exact covariates "
                 f"{', '.join(model.exact_covariates)}. If they inform noisy predictors, "
-                "compare population='joint' or a calibrated joint mixture"
+                "compare population='joint' or a calibrated joint mixture."
+                + (" Use integration='quadrature' when adding population coordinates."
+                   if model.gaussian_grid else "")
             )
         self.model = spec
         self._engine = model
@@ -533,6 +641,10 @@ class FitResult:
         self.coefficients = {n: float(v) for n, v in zip(model.formula.params, fit.args[0])}
         self.fitted_equation = model.formula.render(self.coefficients)
         self.intrinsic_scatter = float(fit.args[1])
+        self.ml_coefficients = self.ml_intrinsic_scatter = None
+        if ml_estimates is not None:
+            values, self.ml_intrinsic_scatter = ml_estimates
+            self.ml_coefficients = dict(zip(model.formula.params, values, strict=True))
         self.hessian = fit.hessian
         self.coordinates = fit.z.detach().cpu().numpy().copy()
         self.complexity = (
@@ -614,8 +726,6 @@ class FitResult:
             warnings.append("Numerical optimizer did not converge")
         if problem.k and fit.covariance is None:
             warnings.append("Local uncertainty unavailable at a boundary or invalid curvature")
-        if tangent > 0.25 or not np.isfinite(tangent):
-            warnings.append("Check tangent approximation with integration='quadrature'")
         if ess is not None and ess < 0.1 * model.options.samples:
             warnings.append("Low effective sample count. Check integration with more samples")
         support = model.support_diagnostics(*fit.args[2:])
@@ -652,13 +762,17 @@ class FitResult:
             boundary=fit.boundary,
             affine=model.affine,
             exact_covariates=model.exact_covariates,
+            fixed_exponents=fixed_exponents,
+            refitted_exponents=tuple(p for p in spec.refitted_exponents if p not in fixed),
             population_columns=tuple(model.formula.variables[j] for j in model.cols),
             max_tangent_error=tangent,
             min_effective_samples=ess,
             integration_samples=model.options.samples if model.grid else 0,
             **support,
+            **model.population_diagnostics(warnings),
             **model.integration_diagnostics(self.predictions, warnings),
             **_scatter_checks(problem, self.intrinsic_scatter, self.predictions, warnings),
+            **_map_ml_checks(self, warnings),
             warnings=warnings,
         )
         self.cv = None
@@ -734,10 +848,17 @@ class FitResult:
         )
 
     def check_integration(self, *, samples=None, seeds=(42, 73), integration="quadrature"):
-        """Compare conditional scores for direct integration at the fitted parameters."""
+        """Compare conditional scores at fixed parameters. 'auto' selects a compatible rule."""
         m = self._engine
+        if integration == "auto":
+            integration = self.diagnostics["recommended_integration"] or "quadrature"
+            if samples is None:
+                # A tangent fit may never have needed a grid.
+                minimum = 64 if integration == "adaptive" else 2
+                target = max(minimum, 2 * int(m.options.samples))
+                samples = 1 << (target - 1).bit_length()
         if integration not in ("quadrature", "normal_grid", "adaptive"):
-            raise ValueError("Use 'quadrature', 'normal_grid' or 'adaptive' for integration checks")
+            raise ValueError("Use 'auto', 'quadrature', 'normal_grid' or 'adaptive' for integration checks")
         if integration in ("normal_grid", "adaptive"):
             seeds = (m.options.seed,)
         if samples is None:
@@ -768,7 +889,10 @@ class FitResult:
                        if engine.region is not None else {}),
                 )
             )
-        return pd.DataFrame(rows)
+        checks = pd.DataFrame(rows)
+        # Keep all columns numeric for existing array-based comparisons.
+        checks.attrs["integration"] = integration
+        return checks
 
     def refine_integration(self, *, max_samples=8192, tolerance=0.05, total_tolerance=0.5):
         """Refit using doubled Sobol grids until row and total log scores stabilize.
@@ -926,6 +1050,7 @@ def fit(
     parameters=None,
     parameterize=False,
     tie=True,
+    refit_exponents=False,
     device="cpu",
     **kwargs,
 ):
@@ -933,8 +1058,12 @@ def fit(
     if parameterize:
         if parameters is not None:
             raise ValueError("Numeric search equations infer their own parameter names")
-        model = Model.from_search(equation, target=target, tie=tie)
+        model = Model.from_search(
+            equation, target=target, tie=tie, refit_exponents=refit_exponents
+        )
     else:
+        if refit_exponents is not False:
+            raise ValueError("refit_exponents requires parameterize=True for search equations")
         model = Model(equation, target=target, parameters=parameters)
     return model.fit(data, errors, device=device, **kwargs)
 

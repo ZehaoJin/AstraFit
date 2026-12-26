@@ -34,7 +34,8 @@ API = {
     "Model.from_search": (
         "equation", "Turn a numeric equation into an unfitted model.",
         "AstraFit creates coefficient names and starting values from the numeric literals. "
-        "Equal magnitudes share a coefficient unless you set `tie=False`. Zeros and numeric exponents stay fixed. "
+        "Equal magnitudes share a coefficient unless you set `tie=False`. Zeros and numeric exponents stay fixed by default. "
+        "Use `refit_exponents=True` to estimate fractional powers on positive bases. "
         "Original expression complexity carries over unless overridden. Pass other model "
         "settings here and fitting options to the subsequent `fit` call.",
     ),
@@ -104,7 +105,8 @@ API = {
     "parameterize": (
         "equation", "Convert numeric constants to adjustable coefficients.",
         "Eligible literals become `p0`, `p1` and so on. These names are reserved during "
-        "conversion. Squares keep their sign restriction. Zeros and numeric exponents stay fixed. Use "
+        "conversion. Squares keep their sign restriction. Zeros and numeric powers stay fixed by default. "
+        "Set `refit_exponents=True` to give each fractional literal power its own coefficient. Use "
         "`tie=False` for independent occurrences. Where safe, the converter can combine "
         "adjacent scalar factors and redundant offsets. Inspect the returned `Template`.",
     ),
@@ -123,8 +125,14 @@ API = {
     "deduplicate": (
         "equation", "Keep one simple representative per search template.",
         "Pass an iterable of numeric equations. Each is parameterized using the same "
-        "`tie` setting. The least complex source wins per key, with the first occurrence "
+        "`tie` and `refit_exponents` settings. The least complex source wins per key, with the first occurrence "
         "winning a tie. The result is a list of `Template` objects.",
+    ),
+    "FitWarning": (
+        "results", "Review a fitting or comparison assumption.",
+        "This Python warning highlights risks such as a large MAP versus ML discrepancy, "
+        "skewed measured predictors, imported fixed powers, excluded exact inputs or a nonlinear tangent. "
+        "Read `result.diagnostics['warnings']` for details and compare plausible alternatives.",
     ),
     "FitResult": (
         "results", "Inspect one fitted equation.",
@@ -136,7 +144,8 @@ API = {
         "results", "Display estimates, local errors, scores and warnings.",
         "Use `print(result.summary())` for a plain text report or leave the call as the "
         "last expression in a notebook cell for formatted tables. The summary reflects "
-        "the scores already computed, including CV log loss after validation.",
+        "the scores already computed, including CV log loss after validation. AIC and BIC "
+        "use ML estimates, which can differ substantially from the displayed MAP estimates.",
     ),
     "FitResult.latex": (
         "results", "Export the fitted mean equation as LaTeX.",
@@ -170,7 +179,9 @@ API = {
     ),
     "FitResult.check_integration": (
         "likelihood", "Check numerical accuracy at the fitted parameters.",
-        "With `samples=None`, the check doubles the configured sample count. It requests "
+        "With `samples=None`, the check doubles the configured count, with at least 64 points when auto selects adaptive integration. "
+        "Use `integration='auto'` to follow the recommended numerical method. "
+        "Read the selected rule from `checks.attrs['integration']` on the returned table. The default requests "
         "direct quadrature with each seed and reports changes in mean NLL, worst-row NLL "
         "and measured means and SDs. Use `integration=\'normal_grid\'` for an independent "
         "deterministic comparison or `adaptive` to refine narrow peaks. Analytic calculations report zero points. Restricted regions "
@@ -274,7 +285,9 @@ API = {
         "Accepts an estimator’s `equations_` table, a DataFrame, CSV or compressed CSV. "
         "Supply an `equation` column for a single response. Optional `complexity` and "
         "`loss` columns guide representative selection. Conversion uses `tie` and runs "
-        "`simplify()` automatically. Reading a saved table requires no Julia process.",
+        "`simplify()` automatically. Use `refit_exponents=True` for estimated fractional powers "
+        "on positive bases. Check fixed exponents and repeat same-data search in each training fold. "
+        "Reading a saved table requires no Julia process.",
     ),
     "EquationLibrary.search_archive": (
         "equation", "Retrieve a copy of the original search table.",
@@ -341,12 +354,14 @@ API = {
         "Log likelihoods and log evidences are maximized by default. Use `comparison='structural'` "
         "for common inputs, or `'predictive'` to allow different features. Other "
         "scores and callables are minimized unless overridden. Unconverged or nonfinite "
-        "entries are skipped unless `include_failed=True`.",
+        "entries are skipped unless `include_failed=True`. Inspect `n_omitted`, `warnings`, "
+        "`score_basis`, `population` and `integration_method` alongside the score.",
     ),
     "Results.rank": (
         "compare", "Rank candidates in this batch.",
         "Accepts the same `comparison`, `maximize`, `penalty` and `include_failed` options as `rank`. "
-        "The default selects smaller BIC first. For held-out performance, run "
+        "The default selects smaller BIC first. Check `score_basis` before associating an ML score "
+        "with MAP coefficients. Review warnings and omitted candidates. For held-out performance, run "
         "`cross_validate()` and then rank by `cv_nll` or `cv_rmse`.",
     ),
     "pareto_front": (
@@ -384,6 +399,11 @@ API = {
 # Each group lists the public attributes stored on an instance. Properties have API entries.
 OUTPUTS = {
     "Model": [
+        (
+            "equation", "fixed_exponents refitted_exponents",
+            "Imported fixed numeric powers and coefficient names for refitted powers. "
+            "A named equation bypasses numeric search conversion.",
+        ),
         (
             "equation", "equation target parameters strict_names",
             "The right-hand side, response name and coefficient declarations determine "
@@ -431,6 +451,10 @@ OUTPUTS = {
     ],
     "Template": [
         (
+            "equation", "fixed_exponents refitted_exponents",
+            "Fixed numeric powers and separate coefficient names created by `refit_exponents=True`.",
+        ),
+        (
             "equation", "original equation initial complexity",
             "The original string and its node count accompany the converted expression "
             "and a dictionary of coefficient seeds. Use these to check predictions before "
@@ -438,6 +462,11 @@ OUTPUTS = {
         ),
     ],
     "FitResult": [
+        (
+            "results", "ml_coefficients ml_intrinsic_scatter",
+            "Maximum-likelihood estimates for AIC and BIC when available. A value of `None` "
+            "means no corresponding score fit is available.",
+        ),
         (
             "results", "model device estimator converged",
             "The original model, resolved compute device, estimator and solver status. "
@@ -495,7 +524,9 @@ OUTPUTS = {
         ),
         (
             "results", "diagnostics",
-            "Inspect `warnings`, `message`, `device`, `scatter_prior`, `iterations`, `gradient`, "
+            "Review `map_ml_disagreement`, `map_ml_shifts` and `ml_log_likelihood_gain`. "
+            "Check `population`, `predictor_skewness`, `recommended_integration`, `fixed_exponents` "
+            "and `refitted_exponents`. Inspect `warnings`, `message`, `device`, `scatter_prior`, `iterations`, `gradient`, "
             "`boundary` and `logdet`. Check `coefficient_rank`, `coefficient_condition` and "
             "`weak_direction` for dependent effects. Integration checks include `affine`, "
             "`max_tangent_error`, `integration_samples` and `min_effective_samples`. Gaps "

@@ -120,7 +120,7 @@ class _Substitute(ast.NodeTransformer):
         return ast.parse(repr(float(self.values[node.id])), mode="eval").body
 
 
-def _parse(text, *, search=False, tie=True):
+def _parse(text, *, search=False, tie=True, numeric_powers=None):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Expected a nonempty equation string")
     try:
@@ -184,6 +184,9 @@ def _parse(text, *, search=False, tie=True):
             b = visit(node.right, fixed or power)
             if power and b.is_number and (not b.is_real or abs(float(b)) > 100):
                 raise ValueError("Fixed exponents must be real and within [-100, 100]")
+            if power and b.is_number and numeric_powers is not None:
+                # Capture explicit powers before SymPy can expand or combine them.
+                numeric_powers.append((node, float(b)))
             if power and a.is_number and b.is_number:
                 try:
                     value = sp.Float(float(a) ** float(b))
@@ -243,6 +246,8 @@ class Template:
     initial: dict[str, float]
     complexity: int
     original: str
+    fixed_exponents: tuple[float, ...] = ()
+    refitted_exponents: tuple[str, ...] = ()
 
     @property
     def key(self):
@@ -259,15 +264,40 @@ class Template:
         return min(str(expr.xreplace(dict(zip(ps, order)))) for order in permutations(ps))
 
 
-def parameterize(text, *, tie=True):
-    """Turn nonzero search constants into slots, keeping numeric exponents fixed.
+def parameterize(text, *, tie=True, refit_exponents=False):
+    """Turn nonzero search constants into slots. Numeric powers are fixed by default.
 
-    Equal magnitudes share a slot unless tie=False. Use named parameters for
-    a fitted exponent or a free coefficient initialized at zero.
+    refit_exponents=True frees noninteger literal powers of predictor expressions.
+    They need positive bases. Equal signed powers share a slot unless tie=False,
+    independently of the ordinary coefficient slots. Use a named parameter for
+    a fitted integer or compound exponent, or a term initialized at zero.
     """
-    expr, seeds, _, size, tree = _parse(text, search=True, tie=tie)
+    if not isinstance(refit_exponents, bool):
+        raise ValueError("refit_exponents must be True or False")
+    powers = []
+    expr, seeds, names, size, tree = _parse(text, search=True, tie=tie, numeric_powers=powers)
+    fixed, exponents = [], {}
+    for node, value in powers:
+        literal = node.right.operand if isinstance(node.right, ast.UnaryOp) else node.right
+        if (
+            not refit_exponents
+            or value.is_integer()
+            or not isinstance(literal, ast.Constant)
+            or not any(isinstance(n, ast.Name) and n.id in names for n in ast.walk(node.left))
+        ):
+            fixed.append(value)
+            continue
+        # Fractional powers always retain the guarded AST. Replace the whole
+        # signed literal, keeping its original value as the optimizer seed.
+        key = value if tie else len(exponents)
+        slot = exponents.setdefault(key, f"p{len(seeds)}")
+        seeds[sp.Symbol(slot)] = value
+        node.right = ast.Name(id=slot, ctx=ast.Load())
     if tree is not None:
-        return Template(ast.unparse(tree), {p.name: v for p, v in seeds.items()}, size, text)
+        return Template(
+            ast.unparse(tree), {p.name: v for p, v in seeds.items()}, size, text,
+            tuple(fixed), tuple(exponents.values()),
+        )
     counts = Counter(v for v in sp.preorder_traversal(expr) if v in seeds)
     shared = {v for v, n in counts.items() if n > 1}
 
@@ -317,14 +347,16 @@ def parameterize(text, *, tie=True):
     order = list(dict.fromkeys(v for v in sp.preorder_traversal(simple) if v in seeds))
     renamed = simple.xreplace({v: sp.Symbol(f"p{i}") for i, v in enumerate(order)})
 
-    return Template(str(renamed), {f"p{i}": seeds[v] for i, v in enumerate(order)}, size, text)
+    return Template(
+        str(renamed), {f"p{i}": seeds[v] for i, v in enumerate(order)}, size, text, tuple(fixed)
+    )
 
 
-def deduplicate(equations, *, tie=True):
+def deduplicate(equations, *, tie=True, refit_exponents=False):
     """Keep the simplest representative per normalized search template."""
     best = {}
     for raw in equations:
-        item = parameterize(raw, tie=tie)
+        item = parameterize(raw, tie=tie, refit_exponents=refit_exponents)
         key = item.key
         if key not in best or item.complexity < best[key].complexity:
             best[key] = item

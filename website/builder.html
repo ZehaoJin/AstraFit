@@ -57,6 +57,12 @@
           <small id="hint" role="alert"></small>
         </div>
         <div id="formula" aria-label="Typeset equation"></div>
+        <div id="powerReview" class="fit-review" hidden data-search="Fixed exponent, refit fractional powers, PySR, parameterize, refit_exponents">
+          <strong>Fixed exponents</strong> · <span id="powerValues"></span>
+          <p>Did a search estimate these powers on the same rows? Keeping them fixed can shrink errors and favor the equation in rankings. Keep a known physical power fixed. To estimate any power, replace it with a coefficient and check that its base stays positive.</p>
+          <button id="freePowers" type="button">Refit fractional powers</button>
+          <small id="powerHelp">Each fractional exponent becomes a separate coefficient starting at the displayed value. Integer powers and prefactors stay as written.</small>
+        </div>
         <div id="notice" role="status"></div>
       </section>
       <section id="variable-limits" data-search="Rename variables and choose roles. Measurement errors can be exact, symmetric, asymmetric or mixed.">
@@ -110,7 +116,7 @@
           <summary>Coefficient settings</summary>
           <div id="coefficients"></div>
           <p class="note" id="startHelp">Leave fields blank for automatic starts and free coefficients. A fixed value replaces a start, bounds and a prior. Clear those before fixing a coefficient.</p>
-          <p class="note" id="coefficientNote">MAP uses normal priors with mean 0 and SD 10 by default. Bounds truncate each prior. <a href="api.html#specify-and-fit-an-equation">Coefficient options</a></p>
+          <p class="note" id="coefficientNote">MAP defaults to independent normal priors with mean 0 and SD 10 in the fitted units. A distant origin can put the intercept many prior SDs from zero. Try a meaningful reference, such as <code>year - 2000</code>, and set priors for those coordinates. Bounds truncate each prior. <a href="api.html#specify-and-fit-an-equation">Coefficient options</a></p>
         </details>
       </section>
       <section id="fit-options" data-search="fixed_scatter, strict_names, robust intrinsic scatter, GaussianMixture, response censoring, cross-validation, cv, predefined folds, fold column and custom fold count.">
@@ -214,6 +220,13 @@
       </section>
       <section id="script-outputs">
         <h2>Include in the script</h2>
+        <div id="fitReview" class="fit-review" hidden data-search="Check prior sensitivity, MAP and ML estimates, predictor skewness, exact covariates and numerical refits">
+          <strong>Before interpreting the fit</strong>
+          <p id="priorReview">Check the <a href="#coefficient-options">coefficient priors</a> in your units. <span id="mlReview"></span></p>
+          <p id="populationReview">Skewed noisy inputs can mimic curvature. Inspect the measured input distribution and compare a <a href="observation.html#calibrated-predictor-mixtures">calibrated mixture</a> if available.</p>
+          <p id="jointReview">If an exact input helps predict an uncertain one, compare the slopes with a joint population. Use this only for inputs plausibly drawn together from a continuous Gaussian.</p>
+          <p id="tangentReview">For nonlinear equations a tangent can miss curvature. Check integration below, then refit and compare estimates.</p>
+        </div>
         <div class="checks">
           <label><input type="checkbox" id="summary" checked>Fit summary</label>
           <label><input type="checkbox" id="latex">LaTeX with errors</label>
@@ -223,8 +236,9 @@
           <label><input type="checkbox" id="latent">Latent predictor estimates</label>
           <label><input type="checkbox" id="checkIntegration">Check integration</label>
           <label><input type="checkbox" id="residualPlot">Residual plot</label>
+          <label id="comparePopulationLabel" class="full" hidden><input type="checkbox" id="comparePopulation">Compare noisy-only and joint Gaussian refits</label>
         </div>
-        <p class="note">The builder fits one equation. For equation discovery, parallel fits and nested validation, see <a href="comparison.html">Comparing equations</a>.</p>
+        <p class="note">The script always reports fit warnings. Integration checks compare scores at fixed parameters. AIC and BIC use maximum likelihood. For PySR, exponent refitting and nested validation, see <a href="comparison.html">Comparing equations</a>.</p>
       </section>
     </div>
     <div class="output" id="output">

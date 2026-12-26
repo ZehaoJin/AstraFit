@@ -9,9 +9,9 @@ from .inference import SCATTER
 _METRICS = {
     "rmse": "RMSE",
     "nll": "Mean negative log likelihood",
-    "aic": "AIC",
-    "bic": "BIC",
-    "log_evidence": "Log evidence",
+    "aic": "AIC (ML)",
+    "bic": "BIC (ML)",
+    "log_evidence": "Log evidence (Laplace)",
     "cv_nll": "Cross-validation NLL",
 }
 
@@ -50,20 +50,29 @@ def format_summary(result):
     """Snapshot the displayed values without retaining the fit or training data."""
     equation = f"{result.model.target} = {result.fitted_equation}"
     count = f"{result.stats['n']} observations"
+    primary = result.estimator.upper()
+    compare = result.estimator == "map" and result.ml_coefficients is not None
+    if compare:
+        ml = {**result.ml_coefficients, SCATTER: result.ml_intrinsic_scatter}
     parameters = []
     for name, value in {**result.coefficients, SCATTER: result.intrinsic_scatter}.items():
         error = f"{result.standard_errors[name]:.6g}" if name in result.standard_errors else "fixed"
-        parameters.append((name, f"{value:.6g}", error))
+        row = (name, f"{value:.6g}", error)
+        if compare:
+            row += (f"{ml[name]:.6g}",)
+        parameters.append(row)
     metrics = {k: f"{result.stats[k]:.6g}" for k in _METRICS if k in result.stats}
     warnings = result.diagnostics["warnings"]
 
     lines = [
-        f"AstraFit {result.estimator.upper()} | {equation}",
+        f"AstraFit {primary} | {equation}",
         f"{count}  |  converged = {result.converged}",
-        "Parameter                   Estimate     Local SE",
+        f"{'Parameter':25} {primary:>11} {'Local SE':>11}" + (" ML (AIC/BIC)" if compare else ""),
     ]
-    lines.extend(f"{name:25} {value:>11}  {error:>11}" for name, value, error in parameters)
-    lines.append("   ".join(f"{key} = {value}" for key, value in metrics.items()))
+    lines.extend(f"{name:25}" + "".join(f" {cell:>11}" for cell in cells)
+                 for name, *cells in parameters)
+    for group in (("rmse", "nll", "cv_nll"), ("aic", "bic", "log_evidence")):
+        lines.append("   ".join(f"{_METRICS[k]} = {metrics[k]}" for k in group if k in metrics))
     lines.extend(f"Warning: {s}" for s in warnings)
     summary = _Summary("\n".join(lines))
 
@@ -78,9 +87,12 @@ def format_summary(result):
     )
     status = "Converged" if result.converged else "Did not converge"
     accent = "#13847e" if result.converged else "#c36320"
+    headers = ("Parameter", primary, f"Local standard error ({primary})")
+    if compare:
+        headers += ("ML (AIC/BIC)",)
     param_table = _table(
-        ("Parameter", "Estimate", "Local standard error"),
-        (("Intrinsic scatter" if k == SCATTER else k, v, e) for k, v, e in parameters),
+        headers,
+        (("Intrinsic scatter" if k == SCATTER else k, *cells) for k, *cells in parameters),
     )
     stats_table = _table(("Fit statistic", "Value"), ((_METRICS[k], v) for k, v in metrics.items()))
     alerts = "".join(f"<div><strong>Warning:</strong> {escape(w)}</div>" for w in warnings)

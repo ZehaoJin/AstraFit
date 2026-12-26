@@ -268,6 +268,7 @@ print(draws.intervals())</code></pre>
           <tbody id="scores"></tbody>
         </table>
         <p id="fold" class="finding" aria-live="polite"></p>
+        <p>In <code>af.rank</code>, check each equation’s warnings and score basis. AIC and BIC use the ML fit even when the reported coefficients are MAP. Check <code>n_omitted</code> and review failures before selecting a winner.</p>
         <p>Lower is better for all three columns. The exponential predicts this simulated dataset more accurately. Cross-validation (CV) reports root mean squared error (RMSE) in y units and mean negative log likelihood (NLL), which also considers predictive spread. Censored rows contribute to NLL while RMSE uses detections only. The Bayesian information criterion (BIC) penalizes complexity using the full sample.</p>
         <details>
           <summary>Why the full-data fit runs four optimizations</summary>
@@ -276,6 +277,7 @@ print(draws.intervals())</code></pre>
         </details>
         <details>
           <summary>What if the equations came from a search?</summary>
+          <p>A discovered power such as <code>x**1.5043</code> stays fixed by default. If the search estimated it on these data, fixing it can understate uncertainty and the complexity penalty. Use <code>refit_exponents=True</code> on import to estimate noninteger literal powers separately. Check positive base support first. Integer powers stay fixed.</p>
           <p><code>EquationLibrary.from_pysr</code> imports existing candidates and turns numeric expressions into templates. Check imported predictions and simplify duplicates before fitting. The library can use threads or resume verified, converged fits from checkpoints. Review <code>failures</code> and <code>cv_failures</code> before ranking.</p>
           <p>These folds test two fixed equations. Discovering them on the full sample would expose validation rows to the search. Repeat discovery and tuning within training splits and reserve the outer rows for evaluation with <a href="comparison.html#estimate-performance-after-selection">nested validation</a>.</p>
         </details>
@@ -283,5 +285,5 @@ print(draws.intervals())</code></pre>
       </section>
     </article>
   </div>
-  <p class="provenance">Recorded locally with AstraFit 1.4.1 on CPU using the <a href="examples/generate_data.py" download>synthetic example</a>. Changing the observation displays saved values from the same run. <a href="examples/getting_started.ipynb" download>Download notebook</a></p>
+  <p class="provenance">Recorded locally with AstraFit 1.4.2 on CPU using the <a href="examples/generate_data.py" download>synthetic example</a>. Changing the observation displays saved values from the same run. <a href="examples/getting_started.ipynb" download>Download notebook</a></p>
 </main>

@@ -17,13 +17,14 @@ function formatExpression(raw, target) {
   const error = msg => {throw Error(msg)};
   if(!validName(target)) error("Use a response name such as y or luminosity.");
   if(!raw.trim()) error("Enter the right-hand side or insert a predictor to start.");
-  const tokens = raw.match(/\s+|\*\*|[A-Za-z][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|./g).filter(t=>t.trim());
+  const spans = [...raw.matchAll(/\*\*|[A-Za-z][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|\S/g)];
+  const tokens = spans.map(t=>t[0]), powers=[];
   if(tokens.length>512) error("Shorten the equation to 512 tokens or fewer.");
   let pos=0;
   const names = new Set();
   const peek = () => tokens[pos];
   const take = () => tokens[pos++];
-  const group = a => ({tex:"\\left("+a.tex+"\\right)",html:"<mrow><mo>(</mo>"+a.html+"<mo>)</mo></mrow>",power:a.power});
+  const group = a => ({tex:"\\left("+a.tex+"\\right)",html:"<mrow><mo>(</mo>"+a.html+"<mo>)</mo></mrow>",power:a.power,literal:a.literal});
   const pair = (a,b,tex,op) => ({tex:a.tex+tex+b.tex,html:"<mrow>"+a.html+op+b.html+"</mrow>",power:a.power||b.power});
   function args() {
     let a=sum();
@@ -60,14 +61,19 @@ function formatExpression(raw, target) {
   function unary(){
     if(peek()==="+"||peek()==="-"){
       const op=take(), a=unary();
-      return {tex:op+a.tex,html:"<mrow><mo>"+(op==="-"?"−":"+")+"</mo>"+a.html+"</mrow>",power:a.power,literal:a.literal};
+      const literal=a.literal===undefined?undefined:(op==="-"?-1:1)*Number(a.literal);
+      return {tex:op+a.tex,html:"<mrow><mo>"+(op==="-"?"−":"+")+"</mo>"+a.html+"</mrow>",power:a.power,literal};
     }
     let a=primary();
     if(peek()==="^"||peek()==="**"){
       take();
-      const b=unary();
+      const begin=pos,b=unary();
       if(b.power) error("Nested exponents are unsupported.");
-      if(b.literal&&Number(b.literal)>100)error("Fixed exponents must lie between −100 and 100.");
+      if(b.literal!==undefined){
+        const value=Number(b.literal);
+        if(Math.abs(value)>100)error("Fixed exponents must lie between −100 and 100.");
+        powers.push({start:spans[begin].index,end:spans[pos-1].index+tokens[pos-1].length,value});
+      }
       a={tex:"{"+a.tex+"}^{"+b.tex+"}",html:"<msup>"+a.html+b.html+"</msup>",power:true};
     }
     return a;
@@ -90,5 +96,5 @@ function formatExpression(raw, target) {
   }
   const rhs=sum(), lhs=identifier(target);
   if(peek())error("Unexpected “"+peek()+"”. Use * for multiplication and check parentheses.");
-  return {names:[...names],tex:lhs.tex+" = "+rhs.tex,html:'<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow>'+lhs.html+'<mo>=</mo>'+rhs.html+'</mrow></math>'};
+  return {names:[...names],powers,tex:lhs.tex+" = "+rhs.tex,html:'<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow>'+lhs.html+'<mo>=</mo>'+rhs.html+'</mrow></math>'};
 }

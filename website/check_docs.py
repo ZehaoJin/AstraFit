@@ -182,7 +182,7 @@ assert demo_file.read_bytes() == (root / "record_lesson.py").read_bytes()
 ast.parse(demo_file.read_text(encoding="utf8"))
 lesson = (dist / "lesson-data.js").read_text(encoding="utf8").split("const lessonData = ")[1]
 demo = json.loads(lesson.splitlines()[0].removesuffix(";"))
-assert demo["version"] == "1.4.1" and "AstraFit 1.4.1" in (root / "learn.html").read_text(encoding="utf8")
+assert demo["version"] == "1.4.2" and "AstraFit 1.4.2" in (root / "learn.html").read_text(encoding="utf8")
 assert len(demo["y"]) == len(demo["trueY"]) == len(demo["truth"]) == 64
 assert [c["sigma"] for c in demo["cases"]] == [0, .4, .9]
 assert demo["grid"] == {
@@ -293,7 +293,7 @@ for snippet in flow.select("section > .snippet, section > div > .snippet, sectio
 print(f"{len(steps)} walkthrough steps, {len(observations)} observations and {len(flow.select('.implementation details'))} source listings verified")
 
 catalog = pages["options.html"]
-assert len(catalog.select(".entry.fit")) == 34
+assert len(catalog.select(".entry.fit")) == 35
 # Keep the Builder inventory in sync with the Python-derived option catalog.
 coverage = (root / "fit-builder-coverage.md").read_text(encoding="utf8")
 fit_names = {tag["id"][4:].replace("-", "_") for tag in catalog.select(".entry.fit")}
@@ -301,8 +301,8 @@ listed = [name for row in coverage.splitlines() if row.startswith("| ")
           for cell in row.split("|") if cell.strip().startswith("`")
           for name in re.findall(r"`(\w+)`", cell)]
 assert sorted(listed) == sorted(fit_names), "List each fit keyword once in the Builder coverage tables"
-assert len(catalog.select(".entry.api")) == 56
-assert sum(len(tag.get_text().split(", ")) for tag in catalog.select(".entry.fields > summary span")) == 71
+assert len(catalog.select(".entry.api")) == 57
+assert sum(len(tag.get_text().split(", ")) for tag in catalog.select(".entry.fields > summary span")) == 77
 for entry in catalog.select(".entry"):
     assert entry["data-stage"] in steps
     assert any(s["url"] == "options.html#" + entry["id"] for s in index)
@@ -323,7 +323,7 @@ routes = probes["routes"]
 axes = [[o["value"] for o in control.select("option")] for control in choices.select(".scenario select")]
 assert len(routes) == 360 and set(routes) == {"|".join(case) for case in product(*axes)}
 assert all(b["data-case"] in routes for b in choices.select("[data-case]"))
-print("34 fit arguments, 56 API entries, 71 attributes and 360 likelihood paths verified")
+print("35 fit arguments, 57 API entries, 77 attributes and 360 likelihood paths verified")
 for slug, path in sources.items():
     src = (lib / path).read_text(encoding="utf8")
     expected = re.findall(r"^```[^\n]*\n(.*?)\n```", src, re.M | re.S)

@@ -13,7 +13,7 @@ import torch
 
 from . import _checkpoint
 from .data import as_bounds, resolve_device, tensor
-from .model import Model, _metrics
+from .model import Model, _alert, _metrics, _warn_fit
 from .symbolic import Formula, parameterize, simplify
 
 
@@ -93,6 +93,19 @@ def _check_inputs(fits, comparison, criterion=None):
     return False
 
 
+def _score_basis(criterion, estimator):
+    if callable(criterion):
+        return "custom"
+    key = criterion.lower()
+    if key in ("aic", "bic", "aic_cond", "bic_cond") or key.startswith("ml_"):
+        return "ML"
+    if "evidence" in key or key in ("symbolic", "bic_sr", "bic_i_cond", "bic_i_sr"):
+        return "Laplace"
+    if key.startswith("cv_"):
+        return "cross-validation"
+    return estimator.upper()
+
+
 def rank(
     results, criterion="bic", *, maximize=None, penalty=0.0, include_failed=False, comparison="auto"
 ):
@@ -100,8 +113,14 @@ def rank(
 
     The default warns about differing inputs. Structural comparisons require the same
     measurements. Predictive comparisons allow candidates to use different features.
+    Fit warnings accompany each row. See table.attrs["omitted"] for excluded IDs.
     """
+    omitted = {}
+    cv_failures = {}
     if isinstance(results, Results):
+        omitted.update(results.failures)
+        if isinstance(criterion, str) and criterion.lower().startswith("cv_"):
+            cv_failures = results.cv_failures
         results = results.fits
     items = results.items() if hasattr(results, "items") else enumerate(results)
     rows = []
@@ -118,6 +137,7 @@ def rank(
         ):
             raise ValueError("Compare identical responses and censoring on the same rows")
         if not include_failed and not result.converged:
+            omitted[label] = "fit did not converge"
             continue
         if isinstance(criterion, str) and criterion.lower().startswith("cv_") and result.cv:
             folds = result.cv.predictions.fold
@@ -132,27 +152,50 @@ def rank(
             score = result.score(criterion, penalty=penalty)
         if include_failed or (result.converged and np.isfinite(score)):
             eligible.append(result)
+            d = result.diagnostics
+            alerts = tuple(d["warnings"])
             rows.append(
                 dict(
                     id=label,
+                    score=score,
+                    score_basis=_score_basis(criterion, result.estimator),
+                    n_warnings=len(alerts),
+                    warnings=alerts,
                     equation=result.model.equation,
                     fitted_equation=result.fitted_equation,
                     predictors=result._engine.data.names[:-1],
-                    score=score,
+                    estimator=result.estimator,
+                    population=d["population"],
+                    integration_method=d["integration_method"],
+                    recommended_integration=d["recommended_integration"],
+                    skewed_predictors=d["skewed_predictors"],
+                    map_ml_disagreement=d["map_ml_disagreement"],
+                    fixed_exponents=d.get("fixed_exponents", ()),
+                    refitted_exponents=d.get("refitted_exponents", ()),
                     converged=result.converged,
                     **result.stats,
                 )
             )
+        else:
+            omitted[label] = cv_failures.get(label, "nonfinite score")
     if not rows:
         raise ValueError("No eligible results. Check convergence, statistics and criterion")
     table = pd.DataFrame(rows)
     table["same_inputs"] = _check_inputs(eligible, comparison, criterion)
-    return table.sort_values(
+    table["n_omitted"] = len(omitted)
+    if omitted:
+        _warn_fit(
+            f"Ranking omitted {len(omitted)} candidate(s). See table.attrs['omitted'] "
+            "for IDs and reasons before selecting a winner."
+        )
+    ranked = table.sort_values(
         ["score", "complexity"],
         ascending=[not _higher(criterion, maximize), True],
         kind="stable",
         ignore_index=True,
     )
+    ranked.attrs["omitted"] = omitted
+    return ranked
 
 
 def pareto_front(results, criterion="bic", **kwargs):
@@ -312,14 +355,20 @@ class EquationLibrary:
                     selected=True,
                     original=model.equation,
                     template=model.equation,
+                    fixed_exponents=model.fixed_exponents,
+                    refitted_exponents=model.refitted_exponents,
                 )
                 for label, model in self.models.items()
             ]
         )
 
     @classmethod
-    def from_pysr(cls, source, *, tie=True, target="y"):
-        """Accept a PySR object, equations_ DataFrame, CSV or CSV.gz. No Julia required."""
+    def from_pysr(cls, source, *, tie=True, target="y", refit_exponents=False):
+        """Read a PySR object, equations_ DataFrame, CSV or CSV.gz without Julia.
+
+        Numeric powers stay fixed unless refit_exponents=True frees fractional
+        literals. Check the base has positive support before refitting a power.
+        """
         table = getattr(source, "equations_", source)
         if isinstance(table, (str, Path)):
             table = pd.read_csv(table)
@@ -328,6 +377,7 @@ class EquationLibrary:
         library = cls([], target=target)
         library._raw = table.copy()
         library._tie = tie
+        library._refit_exponents = refit_exponents
         return library.simplify()
 
     @property
@@ -355,6 +405,8 @@ class EquationLibrary:
                         selected=(label == rep),
                         original=model.equation,
                         template=key[0],
+                        fixed_exponents=model.fixed_exponents,
+                        refitted_exponents=model.refitted_exponents,
                     )
                 )
                 retained[rep] = self.models[rep]
@@ -364,9 +416,13 @@ class EquationLibrary:
         records = []
         keys = {}
         raw = self._raw.reset_index(drop=True)
+        templates = {}
         positions = raw.groupby("equation", sort=False).indices
         for i, row in raw.drop_duplicates("equation").iterrows():
-            item = parameterize(row.equation, tie=self._tie)
+            item = parameterize(
+                row.equation, tie=self._tie, refit_exponents=self._refit_exponents
+            )
+            templates[i] = item
             key = item.key
             label = keys.setdefault(key, f"M{len(keys)+1:04d}")
             records.append(
@@ -376,6 +432,8 @@ class EquationLibrary:
                     source_rows=tuple(map(int, positions[row.equation])),
                     template_key=key,
                     tie=self._tie,
+                    fixed_exponents=item.fixed_exponents,
+                    refitted_exponents=item.refitted_exponents,
                     original=item.original,
                     template=item.equation,
                     initial=item.initial,
@@ -389,12 +447,8 @@ class EquationLibrary:
         best = self.lineage.sort_values(["complexity", "loss", "source_row"]).drop_duplicates("id")
         self.lineage["selected"] = self.lineage.index.isin(best.index)
         self.models = {
-            r.id: Model(
-                r.template,
-                target=self.target,
-                initial=r.initial,
-                parameters=list(r.initial),
-                complexity=r.complexity,
+            r.id: Model._from_template(
+                templates[r.source_row], target=self.target, complexity=r.complexity,
             )
             for r in best.itertuples()
         }
@@ -480,6 +534,7 @@ class EquationLibrary:
             # Checkpoint errors are distinct from model failures. Never silently skip them.
             if reuse:
                 result = _checkpoint.restore(path, model, prepared)
+                _alert(result)
             elif path is not None and result.converged:
                 _checkpoint.save(path, result)
             return label, result, None, reuse

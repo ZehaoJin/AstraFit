@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.2
+
+- Report the ML coefficients and scatter behind AIC and BIC alongside
+  the displayed MAP estimates. Flag large shifts and joint likelihood gaps.
+- Issue `FitWarning` for consequential modeling choices. Rankings show
+  the estimator, score basis, integration method, population, per-fit
+  warnings and counts of omitted candidates.
+- Screen noisy training measurements for strong skewness. Suggest
+  population sensitivity checks and flag exact covariates outside the
+  predictor population.
+- Recommend an eligible integration rule for nonlinear fits. Use
+  `check_integration(integration="auto")` for a fixed-parameter check.
+- Report numeric powers in imported search models. Optionally re-estimate
+  fractional literal powers with `refit_exponents=True`.
+- Update the guides, teaching examples and Fit Builder. Existing fitting
+  defaults and scoring objectives are unchanged.
+
 ## 1.4.1
 
 - Set a scatter prior from a quantile in response units with

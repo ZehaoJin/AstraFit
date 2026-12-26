@@ -49,13 +49,61 @@ rules explicitly if candidate predictors differ.
 
 ### Check templates and score direction
 
-Search conversion keeps literal zeros and numeric exponents fixed, including
-fractional powers. Thus `0*x1` retains the measurement without fitting an effect,
+Search conversion keeps literal zeros and, by default, all numeric exponents
+fixed. Thus `0*x1` retains the measurement without fitting an effect,
 and `(2*x)**2` keeps the multiplier squared. A search that proposes `2*x**2`
 has an unrestricted multiplier. The two families must remain distinct even
 when their initial predictions agree. For a free term starting at zero or an
 adjustable exponent, use a named model such as `af.Model("a*x**b", initial={"a": 2, "b": 1.7})`.
 Check the predictor domain before freeing a fractional power.
+
+**Was the exponent estimated from the same observations?** If a search
+estimated both numbers in `1.99*x0^1.5043`, treating 1.5043 as known can
+understate the amplitude uncertainty. A fixed exponent contributes no free
+parameter to AIC or BIC. Fits imported with fixed powers issue a
+`FitWarning`. The lineage records the imported template. Diagnostics and
+the ranking table show which exponents the fit actually estimated. For
+example, `fixed={"p1": 1.5}` overrides the imported seed for slot `p1`
+and moves that power into `fixed_exponents`. If you supply `initial`
+yourself, include only free parameters.
+
+For a positive base, use `refit_exponents=True` to estimate fractional
+literal powers jointly with the other coefficients. Inspect the conversion
+and initial values before fitting.
+
+```python
+import astrafit as af
+import numpy as np
+import pandas as pd
+
+rng = np.random.default_rng(3)
+x = rng.uniform(1, 10, 100)
+data = pd.DataFrame({"x0": x, "y": 2*x**1.5 + rng.normal(size=len(x)), "y_std": 0.02})
+table = pd.DataFrame({"equation": ["1.99*x0^1.5043"]})
+library = af.EquationLibrary.from_pysr(table, refit_exponents=True)
+print(library.lineage[["original", "template", "initial", "refitted_exponents"]])
+library.validate_templates(data)
+results = library.fit(data, strict=True)
+print(results.rank()[["id", "refitted_exponents", "k", "bic", "warnings"]])
+```
+
+Here `p0` is the amplitude, `p1` starts at 1.5043, and `k=3` includes
+intrinsic scatter. Equal signed powers share an exponent slot unless
+`tie=False`. Exponents never share slots with ordinary multipliers.
+Different starting powers can collapse to one template. The selected row
+in `lineage` supplies the starting values. The same switch works in
+`af.parameterize`, `af.deduplicate`, `af.Model.from_search` and
+`af.fit(..., parameterize=True)`.
+
+The switch applies to all noninteger literals on predictor expressions,
+including negative powers. Integer powers, expressions such as `x**(1/2)`
+and functions such as `sqrt(x)` keep their original meaning. To free an
+integer or just one of several powers, use a named model. Keep physically
+known powers fixed. For uncertain inputs check that the base stays positive
+over the latent support. `validate_templates` checks only the supplied rows
+at the starting values. Refitting accounts for uncertainty within the
+equation. To assess the search procedure, repeat discovery inside training
+folds with `nested_validate`.
 
 Ranking and Pareto selection maximize log likelihoods and log evidences by
 default, including their joint and predictor components. Use `maximize=False`

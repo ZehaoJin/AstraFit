@@ -32,8 +32,9 @@ print(ml.coefficients["a"], map_fit.coefficients["a"])`
       note:'Use a sample with uncertain x and a curved relation. The <a href="options.html#api-fitresult-check-integration">integration check</a> holds the fitted parameters fixed. The second fit lets the curvature c change.',
       code:`equation = "1 + x + c*x**2"
 linearized = af.fit(equation, data)
-print(linearized.check_integration()[["seed", "max_abs_delta_mean"]])
-direct = af.fit(equation, data, integration="quadrature")
+checks = linearized.check_integration(integration="auto")
+print(checks.attrs["integration"], checks[["seed", "max_abs_delta_mean"]])
+direct = af.fit(equation, data, integration=checks.attrs["integration"])
 print(linearized.coefficients["c"], direct.coefficients["c"])`
     },
     "read-fit": {
@@ -68,7 +69,9 @@ fits = models.fit(data, integration="quadrature",
                   constraints={"x_3": (0, 1)}, bounds={"c": (0, None)})
 fits.cross_validate(folds=3)
 print(fits.failures, fits.cv_failures)
-print(fits.rank("cv_rmse")[["id", "cv_rmse", "cv_nll", "bic"]])`
+ranking = fits.rank("cv_rmse")
+print(ranking[["id", "cv_rmse", "cv_nll", "bic", "score_basis"]])
+print(ranking[["id", "n_omitted", "warnings"]].to_string())`
     }
   };
   const example=examples[page.id];

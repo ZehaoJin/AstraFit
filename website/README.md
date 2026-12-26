@@ -6,7 +6,7 @@ When the source includes the walkthrough MP4, open **Docs** and select **Watch t
 
 ## Interactive guide
 
-All 2,280 measurement settings were recorded with AstraFit 1.4.1. The two reference fits with noisy x now display weak-scatter cautions. The guide has eight topics in three chapters. Each figure leads into **AstraFit implementation**, with the mathematics, a Python example and links to the relevant options and source.
+All 2,280 measurement settings were recorded with AstraFit 1.4.2. The two reference fits with noisy x now display weak-scatter cautions. The guide has eight topics in three chapters. Each figure leads into **AstraFit implementation**, with the mathematics, a Python example and links to the relevant options and source.
 
 1. **Statistical model** — Explore [measurement error and intrinsic scatter](dist/flow.html#start), see how upper limits enter the likelihood and combine a [predictor population with physical constraints](dist/flow.html#population).
 2. **Fitting methodology** — Inspect the [likelihood of one observation](dist/flow.html#score), vary the [prior on a fitted parameter](dist/flow.html#estimation), and test [when a local approximation breaks down](dist/flow.html#integrate).
@@ -22,7 +22,7 @@ All 2,280 measurement settings were recorded with AstraFit 1.4.1. The two refere
 
 In the [code walkthrough](dist/flow.html#measurements), follow one of the 240 synthetic observations through the current code. Start with observation 23 (DataFrame index 22). Select a dot or enter a row number. Follow **True predictors** to see the weighted distribution of x₃, **Row likelihood** to compare integration settings, and **Parameter updates** to replay the joint MAP fit. The three branches after **Fit result** cover predictions, intervals and model comparison. Use **Read the Python source** in each step for the exact functions and line ranges.
 
-Use [Options & defaults](dist/options.html) to search the 34 optional arguments of `af.fit`, all exported functions and classes, public methods, properties and stored attributes. The comparison at the top separates ordinary Python defaults from choices made in the example and the builder. Each step of the walkthrough links to the corresponding filter. Expand an argument for an example or a method for its signature and source.
+Use [Options & defaults](dist/options.html) to search the 35 optional arguments of `af.fit`, all exported functions and classes, public methods, properties and stored attributes. The comparison at the top separates ordinary Python defaults from choices made in the example and the builder. Each step of the walkthrough links to the corresponding filter. Expand an argument for an example or a method for its signature and source.
 
 In [Automatic decisions](dist/decisions.html), try **Mixed rows** and **One gap**. The first uses a Sobol grid on just one row while retaining tangent mode. The second selects quadrature but can integrate the two intervals analytically. The remaining sections explain name inference, initialization, prior selection, comparison fits, diagnostics and opt-in methods.
 
@@ -41,7 +41,7 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 
 The generated `af.fit()` call omits settings that match AstraFit’s defaults. It keeps explicit coefficient names and `strict_names=True`. The notebook example includes `integration="quadrature"` because AstraFit normally uses the tangent method. If you specify gaps or a domain rule, AstraFit selects quadrature automatically.
 
-AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.4.1 to use all builder options. Install the plot extra for residual plots.
+AstraFit reserves `intrinsic_scatter` as a fitted quantity. Use a different name for coefficients. For the notebook preset, save `synthetic_data.csv` in your working directory or set **CSV path** to its location. Install AstraFit 1.4.2 to use all builder options. Install the plot extra for residual plots.
 
 If an exact covariate informs a noisy predictor, select **Joint Gaussian · include exact inputs**. Check the population assumption and compare with the default. An externally calibrated mixture can also include every predictor. Use the displayed ordering for all its arrays. Columns omitted from the suggested CSV header are excluded before fitting.
 
@@ -113,6 +113,14 @@ Leave **Fixed intrinsic scatter** empty and choose **MAP**. The default lognorma
 
 Select **Compare scatter priors at the same median** to refit with lognormal SDs 1 and 2, exponential, half-normal and half-Cauchy shapes. Inspect the scatter estimates and warnings together. See the [matched simulations](../docs/scatter-priors.md). Maximum likelihood and fixed scatter omit the scatter prior. Fixing scatter at zero requires positive response errors on every row.
 
+### Review the assumptions behind an estimate
+
+If a search estimated a power such as `x**1.5043` on these data, choose **Refit fractional powers**. The Builder writes a separate coefficient for each fractional power and uses the original value as its start. Verify positive support for each base. Keep independently known powers fixed. To assess performance after discovery, repeat the search inside each training fold.
+
+The script prints fit warnings even with the summary and diagnostics turned off. Compare MAP estimates with the ML solution used for AIC and BIC when available. A large shift calls for a check of the coefficient units, predictor origin and prior scales.
+
+For curved equations with noisy inputs, select **Check integration** and then refit with the suggested method. For exact and noisy inputs together, **Compare noisy-only and joint Gaussian refits** holds quadrature fixed across two population models. Compare the slopes and scatter if both populations are plausible. For skewed readings, check the measurement model and try an externally calibrated mixture.
+
 ### Configure a single-equation fit
 
 | Where | Options |
@@ -124,7 +132,7 @@ Select **Compare scatter priors at the same median** to refit with lognormal SDs
 | **Uncertainty intervals** | Choose a pairs bootstrap or joint posterior sampling. The script prints diagnostics and withholds posterior intervals when convergence checks fail. Predictive intervals simulate new responses at the supplied predictor measurements before censoring. See the [sampling guide](../docs/sampling.md). |
 | **Include in the script** | Request summaries, LaTeX, fit statistics, fitted predictions, diagnostics, latent predictor estimates, an integration check and a residual plot. |
 
-The [Fit Builder coverage table](fit-builder-coverage.md) compares all 34 optional fit keywords. For custom prior functions, population reference priors or weighted linear bounds, use the [Python API](../docs/api.md). For PySR imports, parallel comparisons, checkpoints or nested validation, see [Comparing equations](../docs/comparison.md).
+The [Fit Builder coverage table](fit-builder-coverage.md) compares all 35 optional fit keywords. For custom prior functions, population reference priors or weighted linear bounds, use the [Python API](../docs/api.md). For PySR imports, parallel comparisons, checkpoints or nested validation, see [Comparing equations](../docs/comparison.md).
 
 ## Maintenance
 

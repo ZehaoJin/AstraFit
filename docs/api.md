@@ -173,11 +173,26 @@ for what the timings include.
 
 ## Results
 
+A fit may converge and still depend strongly on modeling choices. Read
+`print(result.summary())` and `result.diagnostics["warnings"]`. A public
+fit can also emit `af.FitWarning` (a subclass of `UserWarning`) for large
+MAP–ML differences, pronounced skewness in noisy measurements, fixed
+search powers, omitted exact covariates or a nonlinear tangent.
+Repeated Python warnings can be grouped or filtered. The result retains
+the details, including on checkpoint restore.
+
 - Use `result.summary()` as the last expression in a Jupyter cell to display
   the fitted equation, parameter estimates, local standard errors and fit
   statistics. Use `print(result.summary())` for plain text in scripts.
 - `coefficients` and `parameter_errors` are dictionaries. `intrinsic_scatter`, `scatter_error`,
   `fitted_equation` and `complexity` are scalar attributes.
+- `ml_coefficients` and `ml_intrinsic_scatter` give the ML estimates used
+  for AIC and BIC, or `None` when unavailable. For a MAP fit these can differ
+  from the displayed equation and scatter. Check `map_ml_disagreement` in
+  `diagnostics`, the signed `map_ml_shifts` in local MAP standard errors and
+  the joint `ml_log_likelihood_gain` in nats. The flag is `None` without a
+  usable comparison, including when `statistics=False`.
+  See [checking prior sensitivity](method.md#checking-prior-sensitivity).
 - `covariance` is a labeled DataFrame for free coefficients and physical
   scatter, including cross-terms. `standard_errors` is its square-root diagonal.
   `coordinates` and `hessian` use internal optimization coordinates described in
@@ -235,10 +250,11 @@ display(Math(result.latex(error=True)))
 ## Search archives, ranking and validation
 
 `af.simplify(text)` performs symbolic simplification with fixed numbers.
-`af.parameterize(text, tie=True)` returns a `Template` with `equation`,
-`initial`, `complexity`, `original` and canonical `key`. Nonzero numeric literals
-become adjustable coefficients outside exponents. Literal zero stays fixed.
-Use named coefficients for an adjustable exponent or an initial value of zero.
+`af.parameterize(text, tie=True, refit_exponents=False)` returns a `Template`
+with `equation`, `initial`, `complexity`, `original`, `fixed_exponents`,
+`refitted_exponents` and canonical `key`. Nonzero numeric literals become
+adjustable coefficients outside exponents by default. Literal zero stays fixed.
+Use named coefficients for an adjustable integer exponent or an initial value of zero.
 For `(2*x)**2` the amplitude remains a square. Equal magnitudes share
 a slot by default. Set `tie=False` for independent occurrences.
 `af.deduplicate(strings)` picks simple representatives. `af.complexity(text)`
@@ -257,6 +273,15 @@ equivalence or parameter identifiability. Review `library.lineage` and call
 `library.validate_templates(data)` before batch fitting. The latter checks
 predictions at initialization, independently of loss metadata.
 
+If a search estimated a fractional power from these rows, consider
+`af.EquationLibrary.from_pysr(source, refit_exponents=True)`. This option
+also works in `af.parameterize`, `af.deduplicate`, `Model.from_search` and
+`af.fit(..., parameterize=True)`. It frees noninteger literal powers on
+predictor expressions. Provide a positive base and inspect the lineage.
+Refitting a power cannot account for the rest of a search. Repeat discovery
+inside training folds for performance estimates. See the
+[worked example](comparison.md#check-templates-and-score-direction).
+
 `fits = library.fit(data, **options)` returns fits keyed by ID. It retains
 exceptions in `fits.failures`, or raises immediately with `strict=True`.
 A shared bound applies only when all its predictors are present in the
@@ -265,6 +290,17 @@ candidate. Inspect each result's warnings before scientific selection.
 default. `fits.pareto_front(criterion)` returns nondominated rows by complexity
 and score. `fits.plot_pareto(criterion)` returns a Matplotlib axis.
 The standalone `af.rank` and `af.pareto_front` accept dictionaries of results.
+
+`estimator` labels the displayed equation. `score_basis` distinguishes ML,
+Laplace, cross-validation, custom and fitted-parameter scores. Check
+`population`, `skewed_predictors`, `integration_method`,
+`recommended_integration`, `map_ml_disagreement`, `fixed_exponents` and
+`refitted_exponents` for each candidate. Each row carries its own `warnings`
+tuple and `n_warnings`. Use `table.attrs["omitted"]` for IDs and reasons
+behind `n_omitted`. With `include_failed=True`, unconverged fits or
+unavailable scores can appear, while exceptions without a result remain
+in `fits.failures`. For cross-validation, inspect the individual training
+fits as well. Row diagnostics describe the full-data fit.
 
 | Criterion | Default direction |
 |---|---|
@@ -337,6 +373,17 @@ plausible choices. In-sample NLL alone cannot calibrate a prior.
 
 ## Inference and diagnostics
 
+`result.diagnostics["predictor_skewness"]` maps each noisy training column
+to its standardized third central moment, or `None` for a constant column.
+For at least 20 rows the screening threshold is the larger of 0.75 and
+`3*sqrt(6/n)` in absolute value. `skewed_predictors` lists columns meeting
+this threshold under an unrestricted fitted Gaussian population. This
+heuristic uses observed measurements. Selection, measurement errors and
+outliers can affect it. It cannot identify the latent distribution or
+rule out a symmetric mixture. Compare `result.sensitivity({"external":
+{"population": mixture}})` with a [calibrated alternative](observation.md#calibrated-predictor-mixtures)
+before attributing curvature to a physical effect.
+
 Set `starts=3` for additional seeded optimizer starts, including auxiliary
 fits. The solver prefers converged starts and minimizes the same objective
 among them. Extra starts cannot guarantee a global optimum. Review
@@ -358,6 +405,14 @@ physical restriction or report quantiles when moments are questionable.
 - `result.plot_residuals()` plots in-sample residuals in measured SD units.
 - `result.check_integration(samples=1024, seeds=(42, 73))` compares direct
   integration with the original conditional predictions at fixed parameters.
+  The default remains `"quadrature"`. An explicit `integration="auto"` check
+  chooses adaptive integration for a nonlinear fit with one unrestricted
+  population coordinate and symmetric predictor errors, otherwise quadrature.
+  With `"auto"` and no explicit sample count, the check doubles the fit's
+  sample count and rounds up to the next valid power of two.
+  Extra exact coordinates modeled with `population="joint"` count toward
+  that dimension. See `diagnostics["recommended_integration"]` and
+  `checks.attrs["integration"]` on the returned table. The fit itself remains unchanged.
   For one unrestricted population coordinate and symmetric predictor errors,
   use `result.check_integration(integration="normal_grid", samples=2048)`
   to compare with a deterministic Gaussian grid. Use powers of two from 64.

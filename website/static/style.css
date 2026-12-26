@@ -97,6 +97,9 @@ main{padding-bottom:70px}
 }
 .note,.privacy,.output details,.checks label,#insert label{font-size:.89rem;color:var(--muted)}
 .note{margin-top:12px}
+.fit-review{margin-top:14px;padding:12px 14px;border-left:3px solid var(--accent);background:var(--soft);border-radius:0 7px 7px 0;font-size:.89rem;line-height:1.5;overflow-wrap:anywhere}
+.fit-review p,.fit-review small{display:block;margin:6px 0 0;color:var(--muted)}
+.fit-review button{margin-top:9px;color:var(--accent);font-size:.86rem}
 #error-sources{container-type:inline-size}
 #error-sources summary span{font-size:.85rem;font-weight:400;color:var(--muted);margin-left:6px}
 .width-row{display:grid;grid-template-columns:minmax(74px,.55fr) minmax(198px,1.25fr) minmax(0,1.65fr);gap:10px;align-items:center;padding:9px 0}

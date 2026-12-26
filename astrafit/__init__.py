@@ -3,18 +3,19 @@
 from .calibration import calibrate_scatter, scatter_prior_mass
 from .data import Bound, LowerBound, UpperBound, from_arrays
 from .inference import Prior
-from .model import CVResult, FitResult, Model, fit, general_fit
+from .model import CVResult, FitResult, FitWarning, Model, fit, general_fit
 from .sampling import Draws
 from .population import GaussianMixture
 from .selection import EquationLibrary, NestedResult, Results, pareto_front, rank
 from .symbolic import Template, complexity, deduplicate, parameterize, simplify
 
-__version__ = "1.4.1"
+__version__ = "1.4.2"
 __all__ = [
     "Model",
     "fit",
     "general_fit",
     "FitResult",
+    "FitWarning",
     "Draws",
     "GaussianMixture",
     "CVResult",
