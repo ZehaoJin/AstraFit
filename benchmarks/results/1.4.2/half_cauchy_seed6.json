@@ -3,16 +3,17 @@
     "options": {
       "chains": 4,
       "draws": 12000,
-      "warmup": 3000
+      "warmup": 3000,
+      "sampler": "blocked"
     },
     "results": {
       "passed": true,
-      "max_rhat": 1.001168201339241,
-      "min_bulk": 4081.6484111730474,
-      "min_tail": 4980.521920287941,
+      "max_rhat": 1.000114162627546,
+      "min_bulk": 21735.89277335694,
+      "min_tail": 23564.770738677016,
       "acceptance": [
-        0.21341666666666667,
-        0.23325
+        0.6519166666666667,
+        0.66975
       ],
       "covered": {
         "a": true,

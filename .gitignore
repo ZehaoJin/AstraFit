@@ -8,3 +8,14 @@ dist/
 .venv/
 .local/
 /DEVELOPMENT.md
+/runs/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.coverage
+htmlcov/
+.DS_Store

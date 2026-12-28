@@ -102,7 +102,7 @@
     </details>
     <details id="sampling-rules">
       <summary>Posterior moves, bootstrap failures and predictive intervals</summary>
-      <p>Calling <code>sample_posterior()</code> starts the blocked sampler on a converged MAP fit with free parameters. v1.2.2 adds a log-scatter move after every joint attempt only when scatter is free. The default is four chains with 500 warmup and 1,000 retained draws each. For competing solutions, <code>sampler="multimodal"</code> adds proposals around separate fitted modes. Check transitions and occupancy by chain. Warnings do not extend the chains. Check diagnostics before requesting intervals.</p>
+      <p>Calling <code>sample_posterior()</code> starts the blocked sampler on a converged MAP fit with free parameters. When scatter is free, the sampler adds a log-scatter move after every joint attempt. The default is four chains with 500 warmup and 1,000 retained draws each. For competing solutions, <code>sampler="multimodal"</code> adds proposals around separate fitted modes. Check transitions and occupancy by chain. Warnings do not extend the chains. Check diagnostics before requesting intervals.</p>
       <p>Bootstrap resamples whole rows and excludes failed or unconverged refits. Successful boundary fits remain with a warning. <code>predictive_interval()</code> defaults to measured responses, including instrument noise before censoring. <a href="options.html#stage-intervals">Explore interval methods</a>.</p>
     </details>
     <details id="validation-rules">

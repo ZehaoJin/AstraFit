@@ -129,9 +129,10 @@
             <code id="csvHeader"></code>
           </div>
           <label>Estimator<select id="estimator"><option value="map">MAP</option><option value="ml">Maximum likelihood</option></select></label>
-          <label>Integration<select id="integration"><option value="quadrature">Quadrature</option><option value="normal_grid">Normal grid · 1 noisy predictor</option><option value="adaptive">Adaptive · 1 noisy predictor</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
+          <label>Integration<select id="integration" aria-describedby="gridHelp"><option value="quadrature">Quadrature</option><option value="normal_grid">Normal grid · 1 noisy predictor</option><option value="adaptive">Adaptive · 1 noisy predictor</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
+          <small id="gridHelp" class="full">Adaptive and normal grids require one predictor in the population, symmetric predictor errors and no predictor cuts. A joint population counts exact inputs too.</small>
           <label id="refineLabel">Refit up to this many points (optional)<input id="refineCap" inputmode="numeric" placeholder="e.g. 8192" autocomplete="off">
-            <small>For numerical quadrature, double the grid and check log scores until stable. Use a power of two at least twice the sample count. Leave blank for cross-validation.</small>
+            <small>Refit on doubled Sobol grids until log scores stabilize. Use a power of two at least twice the sample count. Leave blank for analytic fits or cross-validation.</small>
           </label>
           <label>Predictor population<select id="population"><option value="full">Full covariance · noisy inputs</option><option value="joint">Joint Gaussian · include exact inputs</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed mixture · noisy inputs</option><option value="mixture_all">Fixed mixture · all inputs</option></select><small>Use a joint population if exact inputs help predict uncertain ones. Set instrument correlations under <a href="#measurement-errors">measurement errors</a>.</small></label>
           <label>Cross-validation<select id="cv">
@@ -160,7 +161,7 @@
             <label>Max iterations per start<input id="maxIter" inputmode="numeric" value="600"></label>
             <label>Quadrature samples<select id="samples"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option><option value="custom">Custom</option></select></label>
             <label id="sampleCountLabel" hidden>Sample count<input id="sampleCount" inputmode="numeric" placeholder="e.g. 4096" autocomplete="off">
-              <small>Choose a power of two, starting at 2. Analytic fits skip this grid.</small>
+              <small>Choose a power of two. Sobol quadrature starts at 2 points and adaptive or normal grids at 64. Analytic fits skip the grid.</small>
             </label>
             <p id="sampleError" class="option-error full" role="alert" hidden></p>
             <label id="seedLabel">Random seed<input id="seed" inputmode="numeric" value="42"></label>
@@ -172,7 +173,7 @@
             <label><input type="checkbox" id="prefit" checked>Least-squares prefit</label>
             <label><input type="checkbox" id="statistics" checked>Compute model scores</label>
           </div>
-          <p class="note">For curves with one noisy predictor, symmetric predictor errors and no physical cuts, try <a href="adaptive.html">adaptive integration</a> for narrow peaks or compare a normal grid. Both require at least 64 points. A tangent can miss curvature. Check the largest row error, even when the average looks small. The seed applies to integration, optimizer starts and interval simulations. Shuffled cross-validation uses its own default seed.</p>
+          <p class="note">Try <a href="adaptive.html">adaptive integration</a> for narrow peaks. The seed applies to Sobol draws, optimizer starts and interval simulations. Shuffled cross-validation uses its own default seed.</p>
         </details>
         <details id="observation-options" data-search="robust outliers censoring upper lower limits">
           <summary>Outliers &amp; response limits</summary>
@@ -209,7 +210,7 @@
           <label id="chainsLabel" hidden>Chains<input id="chains" value="4" inputmode="numeric"></label>
           <label id="drawsLabel" hidden>Retained draws per chain<input id="draws" value="1000" inputmode="numeric"></label>
           <label id="warmupLabel" hidden>Warmup per chain<input id="warmup" value="500" inputmode="numeric"></label>
-          <label id="samplerLabel" class="full" hidden>Posterior sampler<select id="sampler"><option value="blocked">Blocked · separate scatter update (default)</option><option value="multimodal">Multimodal · explore competing solutions</option><option value="mixed">Mixed · reproduce v1.2.1</option><option value="random_walk">Random walk · reproduce earlier chains</option></select></label>
+          <label id="samplerLabel" class="full" hidden>Posterior sampler<select id="sampler"><option value="blocked">Blocked · separate scatter update (default)</option><option value="multimodal">Multimodal · explore competing solutions</option><option value="mixed">Mixed · local and independent proposals</option><option value="random_walk">Random walk · local proposals only</option></select></label>
           <label id="modesLabel" class="full" hidden>Candidate starting points (optional)
             <textarea id="modeStarts" rows="2" placeholder='[{"a": -1}, {"a": 1}]' spellcheck="false"></textarea>
             <small>Enter a JSON list of free coefficient values for other solutions. Blank uses automatic candidates. Inspect each chain’s occupancy and transitions.</small>
@@ -234,11 +235,12 @@
           <label><input type="checkbox" id="predict">Fitted predictions</label>
           <label><input type="checkbox" id="diagnostics">Fit diagnostics</label>
           <label><input type="checkbox" id="latent">Latent predictor estimates</label>
-          <label><input type="checkbox" id="checkIntegration">Check integration</label>
+          <label><input type="checkbox" id="checkIntegration" aria-describedby="integrationHelp">Check integration</label>
           <label><input type="checkbox" id="residualPlot">Residual plot</label>
           <label id="comparePopulationLabel" class="full" hidden><input type="checkbox" id="comparePopulation">Compare noisy-only and joint Gaussian refits</label>
         </div>
-        <p class="note">The script always reports fit warnings. Integration checks compare scores at fixed parameters. AIC and BIC use maximum likelihood. For PySR, exponent refitting and nested validation, see <a href="comparison.html">Comparing equations</a>.</p>
+        <p class="note" id="integrationHelp" aria-live="polite" hidden></p>
+        <p class="note">The script always reports fit warnings. AIC and BIC use maximum likelihood. For PySR, exponent refitting and nested validation, see <a href="comparison.html">Comparing equations</a>.</p>
       </section>
     </div>
     <div class="output" id="output">

@@ -1,6 +1,6 @@
 """Independent reference for homoscedastic Gaussian straight-line regressions.
 
-Run python -m benchmarks.linear_reference --output benchmarks/linear_reference.json.
+Run python -m benchmarks.linear_reference --output runs/linear_reference.json.
 Uses only NumPy and SciPy. No AstraFit likelihood, optimizer or sampler is called.
 """
 

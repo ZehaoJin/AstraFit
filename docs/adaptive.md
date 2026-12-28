@@ -33,12 +33,14 @@ fit = af.fit("x**2", rows, errors={"x": .7, "y": .02},
 print(fit.predictions[["nll", "adaptive_nodes", "adaptive_log_error",
                        "adaptive_limit", "grid_tail_risk"]])
 print(fit.check_integration(integration="adaptive", samples=1024))
+print(fit.check_integration(integration="normal_grid", samples=512))
 print(fit.check_integration(integration="normal_grid", samples=4096))
 ```
 
-The adaptive negative log likelihood for the last row is about 7.95623,
-matching independent numerical integration. The uniform normal grid at
-512 points gives about 7.52350. These comparisons hold parameters fixed.
+Compare `max_abs_delta_nll` across the two normal grids and the denser
+adaptive rule. The [integration test](../tests/test_adaptive_nodes.py)
+checks the same rows against independent scalar quadrature with
+breakpoints around both roots. These comparisons hold parameters fixed.
 For models with free parameters, also compare refits using
 `fit.sensitivity({"denser": {"integration": "adaptive", "samples": 1024}})`.
 A close match for average scores can hide a large change in one row.

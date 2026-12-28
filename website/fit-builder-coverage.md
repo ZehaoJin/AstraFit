@@ -2,9 +2,9 @@
 
 Joint Gaussian and fixed-mixture choices can include exact covariates while preserving zero measurement errors. The Builder checks adaptive and normal-grid eligibility and sample counts, prints fit warnings, and adds the one-sided scatter quantile to converged posterior output for free scatter. The guide preserves the simpler tangent and quadrature choices.
 
-The [Fit Builder](dist/index.html) generates a Python script for one equation. The CSV header preview in [Fit options](dist/index.html#fit-options) shows which columns the script reads. The tables cover all 35 optional keywords of `af.fit`. The equation and data are required inputs.
+The [Fit Builder](README.md#try-the-fit-builder) generates a Python script for one equation. The CSV header preview in **Fit options** shows which columns the script reads. The tables cover all 35 optional keywords of `af.fit`. The equation and data are required inputs.
 
-In a numerical training fit you can set a point cap for repeated quadrature refits. Set custom tolerances in Python. The multimodal posterior option supports a JSON list of coefficient starts. Inspect the generated diagnostics before using intervals.
+On training data, set a point cap to refit a nonlinear tangent or numerical quadrature model with denser Sobol grids. The separate **Check integration** option keeps the fitted parameters fixed. Set custom tolerances in Python. The multimodal posterior option supports a JSON list of coefficient starts. Inspect the generated diagnostics before using intervals.
 
 ## Which settings require Python?
 
@@ -35,7 +35,7 @@ For example, `reference={"x": (0.5, 0.25)}` sets a population prior. The separat
 | Where to look | Keywords |
 |---|---|
 | Equation and coefficient settings | `target`, `fixed` |
-| [Limits, Gaps & Physical Domain](dist/index.html#physical-support) | `bounds`, `exclude` |
+| [Limits, Gaps & Physical Domain](README.md#restrict-the-predictor-domain) | `bounds`, `exclude` |
 | Fit options | `estimator`, `population`, `integration` |
 | Device, optimization and integration, including [preset and custom grid sizes](README.md#set-the-integration-grid) | `device`, `starts`, `max_iter`, `prefit`, `statistics`, `seed`, `samples` |
 | Outliers and intrinsic scatter | `robust`, `fixed_scatter`, `scatter_log_sd` |
@@ -43,7 +43,7 @@ For example, `reference={"x": (0.5, 0.25)}` sets a population prior. The separat
 ## Beyond a single fit
 
 - **Predictions and intervals.** The Builder can print fitted means and produce bootstrap or posterior intervals at supplied inputs. Use [Python](../docs/api.md#results) for a new dataset, full prediction reports, individual likelihoods, covariance tables or draw plots.
-- **Diagnostics and validation.** The Builder prints fit warnings and labels MAP and ML estimates. It offers a residual plot, an automatic integration check, a preset scatter-prior comparison and [paired Gaussian population refits](README.md#review-the-assumptions-behind-an-estimate) for a mix of exact and noisy predictors. In Python, customize the integration grid and seeds, supply your own sensitivity scenarios or use `result.cross_validate(random_state=…, statistics=True)` for a different split seed and training-fold statistics.
+- **Diagnostics and validation.** The Builder prints fit warnings and labels MAP and ML estimates. It offers a residual plot, a [fixed-parameter integration check](README.md#set-the-integration-grid), a preset scatter-prior comparison and [paired Gaussian population refits](README.md#review-the-assumptions-behind-an-estimate) for a mix of exact and noisy predictors. In Python, customize the integration grid and seeds, supply your own sensitivity scenarios or use `result.cross_validate(random_state=…, statistics=True)` for a different split seed and training-fold statistics.
 - **Several equations.** [Equation comparison](../docs/comparison.md) covers PySR imports, ranking, parallel fits, checkpoints and nested validation. A custom complexity value belongs to `af.Model`.
 
 The inventory comes from the [fit signature and model](../astrafit/model.py), [inference options](../astrafit/inference.py) and [website catalog](catalog.py). The [Builder markup](builder.html) and [script generator](static/builder.js) determine which settings reach the generated call.

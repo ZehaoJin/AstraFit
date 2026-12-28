@@ -1,4 +1,4 @@
-# AstraFit 1.4 API guide
+# AstraFit 1.4.2 API guide
 
 All public objects are available from `import astrafit as af`.
 
@@ -167,9 +167,9 @@ share the requested GPU and increase peak memory. Checkpoints are keyed by
 resolved device. An existing CPU fit will be refitted when requesting CUDA.
 
 Run `python examples/quickstart.py --device cuda` for model comparison.
-Use `python -m benchmarks.device --device cuda:0 --output device.json` in a
-source checkout to time both devices. See the [method](method.md#device-execution)
-for what the timings include.
+Follow the [benchmark setup](../benchmarks/README.md) and
+[device comparison](method.md#device-execution) to measure elapsed time
+and numerical agreement on your hardware.
 
 ## Results
 
@@ -331,10 +331,10 @@ including split errors. Forecasts without observed responses also support
 zero widths. Fixed scatter has zero `scatter_error` and no covariance row.
 
 Pass no prior or `scatter_prior="lognormal"`
-for the original lognormal. With `scatter_prior="half_cauchy"`, the physical
+for the default lognormal. With `scatter_prior="half_cauchy"`, the physical
 scale equals `scatter_median`, and `scatter_log_sd` must be left at its default.
-The resolved family is in `result.diagnostics["scatter_prior"]`. Compare the
-[prior study](scatter-priors.md) before choosing a scale.
+The resolved family is in `result.diagnostics["scatter_prior"]`. See the
+[prior guide](scatter-priors.md) for help choosing a scale.
 
 Set `prior = af.calibrate_scatter(0.2, probability=0.95, family="half_normal")`
 to place 95% of prior mass below 0.2 response units. Use the resulting

@@ -8,7 +8,7 @@ version = "1.4.2"
 description = "A Statistical Toolkit for Regression Analysis with measurement errors and intrinsic scatter"
 authors = [{name = "Zehao Jin"}]
 keywords = ["regression", "measurement errors", "intrinsic scatter", "model selection"]
-readme = "README.md"
+readme = "packaging/PYPI.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "pandas>=2", "scipy>=1.11", "sympy>=1.12", "torch>=2.2"]
@@ -21,6 +21,9 @@ notebook = ["matplotlib>=3.7", "jupyterlab>=4"]
 
 [project.urls]
 Repository = "https://github.com/ZehaoJin/AstraFit"
+Documentation = "https://github.com/ZehaoJin/AstraFit/blob/main/docs/api.md"
+Changelog = "https://github.com/ZehaoJin/AstraFit/blob/main/CHANGELOG.md"
+Issues = "https://github.com/ZehaoJin/AstraFit/issues"
 
 [tool.setuptools]
 packages = ["astrafit"]

@@ -38,10 +38,8 @@ if post.diagnostics["converged"]:
     print(post.predictive_interval({"x0": [0, 2]}, errors={"y": 0.1}, level=0.9))
 ```
 
-In a local run all 500 refits converged. The slope's 90% percentile
-interval was [1.168, 1.242]. The four posterior chains gave [1.171, 1.239],
-with maximum split R-hat 1.006 or lower across parameters and minimum
-bulk and tail effective sizes above 1,060. This is one generated dataset.
+Check how many bootstrap fits succeeded and inspect the chain diagnostics.
+Compare the two intervals for the slope with the generating value 1.2.
 The example uses a total noise SD of 0.2, including measurement SD 0.1,
 so its generating intrinsic SD is approximately 0.173.
 
@@ -81,7 +79,7 @@ Jacobian once. The sampler uses the inverse local Hessian when positive
 definite, otherwise a diagonal estimate from one-coordinate density drops.
 Chains jitter the starting point independently.
 
-In v1.2.2 the default `sampler="blocked"` takes a joint step followed by
+The default `sampler="blocked"` takes a joint step followed by
 a separate update of free log scatter. This can help when small scatter
 is plausible but hard to reach by moving every parameter simultaneously.
 The joint step selects an independent multivariate Student-t
@@ -108,9 +106,9 @@ This costs a one-time setup and one extra target evaluation per iteration.
 Inspect `scatter_proposed` and `scatter_accepted` in the per-chain move
 counts. These counts exclude warmup. Fixed scatter skips the extra step.
 
-For seeded replay in the same environment, choose `sampler="mixed"` for
-the v1.2.1 joint transition alone or `sampler="random_walk"` for the
-pre-1.2.1 kernel. The new default changes seeded draws when scatter is free.
+For a comparison with the joint transition alone, choose `sampler="mixed"`.
+For a local random walk, choose `sampler="random_walk"`. Record the sampler
+and seed together because changing the transition changes the sequence of draws.
 Proposals outside the fitted bounds or with
 nonfinite density are rejected. The likelihood retains the fitted integration method.
 Adaptive integration rebuilds its mesh for each proposal. A grid chosen
@@ -265,13 +263,16 @@ scatter prior. They compare simulations of correlated errors with Gaussian
 and truncated-normal moments, and test detection of deliberately mismatched
 chains. A convergence diagnostic cannot establish coverage.
 
-For example, this second reproducible run passed the diagnostic thresholds
-with maximum split R-hat 1.0097 and minimum effective size 511. Its 90%
-interval for the slope [1.161, 1.228] contained 1.2. The interval for
-scatter [0.030, 0.139] missed the generating value 0.15. Evaluate coverage
-over repeated samples before drawing conclusions about a scientific design.
+In this example, measurement errors in the predictor and response are
+negatively correlated. Compare the 90% intervals to the generating slope
+1.2 and scatter 0.15. An interval can miss either truth even with good
+chain diagnostics. To assess coverage, repeat the experiment on independent
+datasets as in the [interval simulation](extended.md).
 
 ```python
+import astrafit as af
+import numpy as np
+
 rng = np.random.default_rng(50)
 x = rng.normal(size=100)
 dx, dy = rng.multivariate_normal(

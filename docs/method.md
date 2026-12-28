@@ -5,10 +5,10 @@
 The model follows the marginalization approach of
 [Bartlett and Desmond](https://arxiv.org/abs/2309.00948) and multivariate
 measurement-error regression as in [Kelly](https://arxiv.org/abs/0705.2774).
-AstraFit adapts the SRBH pipeline to arbitrary tables. Observations are
-independent across rows. For one row, let $\xi$ be the true values of the
-predictors that have measurement error in at least one row. By default, entirely exact
-columns enter the equation as fixed covariates.
+AstraFit treats rows as independent observations. For one row, let
+$\xi$ be the true values of the predictors that have measurement error
+in at least one row. By default, entirely exact columns enter the
+equation as fixed covariates.
 
 $$
 \xi\sim {\cal N}(\mu,T)\mid H,\qquad
@@ -420,8 +420,8 @@ simplification and tuning inside its training portion.
 
 MAP is defined with respect to **log scatter**. A normalized custom density
 on positive physical scatter contributes its log density plus log scatter
-to this objective. The standard lognormal prior is unchanged. Its pull can
-be substantial near the measurement floor, especially for small samples.
+to this objective. The default lognormal prior can have substantial
+influence near the measurement floor, especially for small samples.
 The diagnostic `noise_scale` is the median predicted measurement SD after
 subtracting the modeled intrinsic contribution in variance units. For
 $N$ rows, core scatter $s$ and noise scale $u$, the weak-scatter warning
@@ -443,8 +443,8 @@ After including the log-coordinate Jacobian, the negative log prior is
 $\log\pi+\log\cosh(\log s-\log A)$. The implementation uses a stable
 log-sum-exp calculation. MAP, Laplace evidence and sampling all use this
 same normalized density in log coordinates. See the
-[scatter prior study](scatter-priors.md) for calibration, coverage
-and cautions about exact detections.
+[scatter prior guide](scatter-priors.md) for calibration, sensitivity
+checks and cautions about exact detections.
 
 The exponential and half-normal options use this same log-coordinate
 Jacobian. Their physical medians determine their scales. See the
@@ -507,21 +507,23 @@ arithmetic. Large quadrature grids and vectorized second derivatives can
 require substantial memory. Compare timings on your hardware and recheck
 integration accuracy before reducing the sample count.
 
-### Measured example
+### Compare devices on your hardware
 
-On one Linux host with an NVIDIA A100-SXM4-80GB, Python 3.12.0 and
-PyTorch 2.5.1+cu124, we ran `python -m benchmarks.device --device cuda:0`.
-We set `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `OPENBLAS_NUM_THREADS`
-to 1. Each fit used 512 quadrature samples per row. Times are medians of
-three runs after one warm-up per device and dataset, with CPU timed first.
+After the [benchmark setup](../benchmarks/README.md), use a CUDA-enabled
+PyTorch build for a paired CPU and GPU timing.
 
-| Data | CPU (one thread) | A100 | CPU time / GPU time |
-| --- | ---: | ---: | ---: |
-| Worked example, 240 rows | 3.864 s | 0.451 s | 8.58 |
-| Generated data, 1,024 rows, seed 42 | 22.561 s | 0.509 s | 44.32 |
+```sh
+python -m benchmarks.device --device cuda:0 --output runs/device.json
+```
 
-All fits converged. Across the measured GPU runs, the largest absolute
-differences from the first CPU fit for each dataset were below
-`3.1e-13` for coefficients, `2.4e-14` for intrinsic scatter and `4.6e-12`
-for log likelihood. These measurements describe these two workloads on
-one host. The ratios depend on CPU thread count, hardware, model and data.
+The command runs the [worked example](../examples/synthetic_data.csv)
+and a generated dataset of 1,024 rows with seed 42. Each fit uses 512
+quadrature samples per row. Each device gets one warm-up and three timed
+fits per workload, with CPU first. Use `--device cpu` for a CPU-only check.
+
+Before comparing timings, inspect convergence, warnings and
+`vs_first_cpu` for every repeat. This check compares coefficients,
+scatter, log likelihoods, standard errors, predictions and latent means
+with the first timed CPU fit. The ratio of median wall times depends on
+the model, data, hardware and thread settings. Record those settings
+alongside the report.

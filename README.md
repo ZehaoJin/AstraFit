@@ -5,9 +5,9 @@
   </picture>
 </p>
 
-AstraFit is a general-purpose statistical toolkit for fitting and comparing **multivariable nonlinear** relations in the presence of **heterogeneous and asymmetric measurement uncertainties**, **intrinsic scatter** and **physical constraints** on latent quantities.
+AstraFit fits and compares **linear and nonlinear equations** when both predictors and responses have measurement errors. It estimates intrinsic scatter, handles asymmetric uncertainties and lets you constrain the true predictor values. Fits run on CPU or NVIDIA CUDA.
 
-https://github.com/user-attachments/assets/89e3391d-44fd-4ddf-ba57-a306f8f08eef
+[Watch the walkthrough (MP4, 40 seconds)](docs/assets/astrafit-walkthrough.mp4) · [Try the notebook](examples/getting_started.ipynb) · [Build a fit offline](website/README.md)
 
 ### Contents
 
@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/89e3391d-44fd-4ddf-ba57-a306f8f08eef
 
 ## Install
 
-Use Python 3.10 or newer and run the commands from the repository root.
+Use Python 3.10 or newer. From a source checkout or unpacked source distribution, run the commands below in a virtual environment.
 
 **Library only**
 
@@ -26,7 +26,7 @@ python -m pip install .
 **Library and [example notebook](examples/getting_started.ipynb) with plots**
 
 ```sh
-python -m pip install -e ".[plot]" jupyterlab
+python -m pip install -e ".[notebook]"
 python -m jupyterlab examples/getting_started.ipynb
 ```
 
@@ -125,7 +125,7 @@ Fits use the CPU by default. With an NVIDIA GPU and CUDA-enabled PyTorch, pass [
 
 ### Restrict true predictors
 
-**AstraFit v1.2.0** lets you combine three rules in the original units of your predictors. Each possible set of true values must satisfy every rule.
+You can combine three rules in the original units of your predictors. Each possible set of true values must satisfy every rule.
 
 | Rule | Example | Allowed true values |
 |---|---|---|
@@ -174,9 +174,15 @@ When scatter is small compared with measurement noise, the default lognormal pri
 
 ### When a fit needs a closer check
 
-**New in 1.4.2.** Review `af.FitWarning` and `result.summary()` before
+Review `af.FitWarning` and `result.summary()` before
 interpreting coefficients. The summary distinguishes the fitted equation
 from the maximum-likelihood estimates used for AIC and BIC.
+
+In this example `x_1` is an independently assigned binary setting. It enters
+the equation as an exact covariate. The warning about conditioning on exact
+inputs is a prompt to check that design assumption. If an exact measurement
+informs a noisy predictor, compare scientifically plausible models for their
+[joint population](docs/observation.md).
 
 - **Units and origin.** For a trend in calendar years, a default prior on
   the intercept refers to year zero. Center time on a meaningful date and
@@ -268,17 +274,17 @@ fits.pareto_front("bic")
 - [Example notebook](examples/getting_started.ipynb) · [Synthetic data](examples/synthetic_data.csv) · [Generation script](examples/generate_data.py)
 - [API guide](docs/api.md) covers inputs, priors, fixed coefficients, linear constraints, predictions and ranking criteria.
 - [Statistical method](docs/method.md) explains the likelihood, numerical integration, uncertainty estimates and limitations.
-- [Quickstart](examples/quickstart.py) and [PySR workflow](examples/search.py) are runnable scripts. The [optional SRBH check](examples/check_srbh.py) requires a separate data release.
+- [Quickstart](examples/quickstart.py) and [PySR workflow](examples/search.py) are runnable scripts.
 - [Offline fit builder](website/README.md) generates Python for your equation, exclusions and Boolean rules.
 - [Physical domains](docs/domains.md#physical-support-for-true-predictors) covers linear constraints, gaps, custom functions and numerical checks.
 
 <details>
-<summary>More guides and validation results</summary>
+<summary>More guides and benchmark results</summary>
 
-- [Uncertainty intervals](docs/sampling.md) covers bootstrap refits, posterior sampling and prediction with parameter uncertainty. **New in v1.2.2** — the default `fit.sample_posterior()` updates free intrinsic scatter separately after each joint move. This helps explore the low-scatter tail at the cost of another posterior evaluation per iteration. Inspect R-hat and both effective sample sizes before using intervals. Use `sampler="mixed"` for v1.2.1 replay or `sampler="random_walk"` for older chains.
+- [Uncertainty intervals](docs/sampling.md) explains bootstrap refits and posterior prediction. The default sampler updates free intrinsic scatter after each joint proposal. Inspect R-hat and both effective sample sizes before using intervals.
 - [Observational data](docs/observation.md) covers upper and lower limits, robust scatter and Gaussian mixtures.
 - [Comparing equations](docs/comparison.md) covers parallel fits, checkpoints, nested validation and selection stability. [Equation domains](docs/domains.md) explains when simplification is safe.
-- [Simulation results](docs/validation.md) · [Interval coverage](docs/extended.md) · [Scatter priors](docs/scatter-priors.md) · [Changes since v0.1.0](CHANGELOG.md)
+- [Benchmark results for 1.4.2](benchmarks/README.md) · [Simulation design](docs/validation.md) · [Interval coverage](docs/extended.md) · [Scatter priors](docs/scatter-priors.md) · [Release notes](CHANGELOG.md)
 
 </details>
 

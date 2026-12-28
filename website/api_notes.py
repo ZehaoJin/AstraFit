@@ -179,8 +179,9 @@ API = {
     ),
     "FitResult.check_integration": (
         "likelihood", "Check numerical accuracy at the fitted parameters.",
-        "With `samples=None`, the check doubles the configured count, with at least 64 points when auto selects adaptive integration. "
-        "Use `integration='auto'` to follow the recommended numerical method. "
+        "With `samples=None`, the check doubles the configured count. "
+        "Fit Builder uses `integration='auto'`, which requests adaptive integration for an eligible nonlinear fit "
+        "and quadrature otherwise. Auto rounds the doubled count up to a valid power of two, with at least 64 points for adaptive integration. "
         "Read the selected rule from `checks.attrs['integration']` on the returned table. The default requests "
         "direct quadrature with each seed and reports changes in mean NLL, worst-row NLL "
         "and measured means and SDs. Use `integration=\'normal_grid\'` for an independent "

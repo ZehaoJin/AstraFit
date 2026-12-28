@@ -28,7 +28,7 @@ for name in [
     "generate_data.py",
     "quickstart.py",
     "search.py",
-    "check_srbh.py",
+    "physical_domain.py",
 ]:
     shutil.copyfile(lib / "examples" / name, out / "examples" / name)
 for name in ["LICENSE", "CITATION.cff"]:
@@ -233,7 +233,7 @@ def build_inside(slug):
     return str(doc)
 
 
-sources = {"README.md": "guide"}
+sources = {"README.md": "guide", "benchmarks/README.md": "benchmarks"}
 for path in sorted((lib / "docs").glob("*.md")):
     sources[path.relative_to(lib).as_posix()] = path.stem
 if (lib / "CHANGELOG.md").is_file():
@@ -269,8 +269,10 @@ def resolve_links(doc, source):
             local = "index.html"
         elif path == "flow.html":
             local = path
-        elif path == "benchmarks" and "docs/validation.md" in sources:
-            local = "validation.html"
+        elif path == "benchmarks":
+            local = "benchmarks.html"
+        elif path == "docs/assets/astrafit-walkthrough.mp4":
+            local = path
         elif path == "docs":
             local = "guide.html"
         elif path in ("LICENSE", "CITATION.cff"):
@@ -347,20 +349,11 @@ for source, slug in [*sources.items(), (None, "index"), *((None, slug) for slug 
         md = (lib / source).read_text(encoding="utf8")
         if slug == "guide":
             md = re.sub(r'^\s*<p align="center">.*?</p>\s*', "", md, flags=re.S)
-            # The guide uses the local MP4 in place of GitHub's embedded video.
-            md = re.sub(
-                r"^https://github\.com/user-attachments/assets/[0-9a-f-]{36}\s*(?=^### Contents$)",
-                "", md, flags=re.M,
-            )
             md = re.sub(r"^### Contents\s+.*?(?=^## )", "", md, flags=re.M | re.S)
             md = ("# User guide\n\n[Open the fit builder](index.html) · "
                   "[Start the interactive guide](flow.html)\n\n" + md)
             md = md.replace("[Back to contents](#contents)", "")
             md = md.replace("GitHub’s **Cite this repository** button uses the metadata in", "See")
-            md = md.replace(
-                "Use Python 3.10 or newer and run the commands from the repository root.",
-                "With a copy of the AstraFit source and Python 3.10 or newer, run the commands from the repository root.",
-            )
         md = md.replace(r"{\cal N}", r"\mathcal{N}")
         html = subprocess.run(
             [
@@ -379,9 +372,11 @@ for source, slug in [*sources.items(), (None, "index"), *((None, slug) for slug 
         doc = BeautifulSoup(html.replace("\r\n", "\n"), "html.parser")
         resolve_links(doc, source)
         if slug == "guide":
-            # Use the local cut, including when offline. Some source distributions
-            # omit videos, so include this player only when the MP4 is present.
+            # Replace the guide's direct link with an accessible offline player.
             clip = Path("docs/assets/astrafit-walkthrough.mp4")
+            link = doc.find("a", href=clip.as_posix())
+            if link:
+                link["href"] = "#walkthrough"
             if (lib / clip).is_file():
                 (out / clip).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(lib / clip, out / clip)
@@ -392,6 +387,8 @@ for source, slug in [*sources.items(), (None, "index"), *((None, slug) for slug 
                     "html.parser",
                 )
                 doc.find("h2").insert_before(player.details)
+            elif link:
+                link.decompose()
         index_page(doc, slug, title)
         add_copy_buttons(doc)
         for tag in doc.find_all("table"):

@@ -175,8 +175,8 @@ FIT = {
     ),
     "samples": (
         "likelihood",
-        "Default quadrature uses 512 scrambled Sobol points. Normal and adaptive grids require at least 64 points on curves.",
-        "Use a power of two of at least 2. Analytic calculations skip the grid and "
+        "Default quadrature uses 512 scrambled Sobol points.",
+        "Use a power of two. Sobol quadrature requires at least 2 points and normal or adaptive grids require at least 64. Analytic calculations skip the grid and "
         "report zero integration samples. Low effective sample counts trigger a warning. "
         "Adaptive integration can add nodes. Check a denser grid with `result.check_integration()` or refit to compare estimates.",
         "samples=2048",

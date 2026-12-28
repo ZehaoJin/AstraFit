@@ -592,7 +592,11 @@ function buildScript(){
     if(cv||!noisy.length)throw Error("Refine only a numerical fit with uncertain predictors and cross-validation off.");
     const cap=count("refineCap","Refinement limit",2*samples);
     if(!Number.isInteger(Math.log2(cap)))throw Error("Use a power of two for the refinement limit.");
-    lines.push("result = result.refine_integration(max_samples="+cap+")","");
+    lines.push("# Refit on denser Sobol grids when predictor integration is numerical.",
+      'if result.diagnostics["integration_method"] != "analytic":',
+      "    result = result.refine_integration(max_samples="+cap+")",
+      '    print("Refit checks", result.diagnostics["integration_refinement"])',
+      'else:', '    print("Analytic fit. No grid to refine.")', "");
   }
   if(el("summary").checked)lines.push("print(result.summary())");
   else {
@@ -612,12 +616,25 @@ function buildScript(){
   if(el("latent").checked)lines.push("print(result.latent_means, result.latent_sd)");
   if(cv)lines.push("print(result.cv.metrics)");
   if(el("checkIntegration").checked){
-    lines.push('checks = result.check_integration(integration="auto")',
-      'print("Integration check", checks.attrs["integration"])', 'print(checks)');
-    if(normalGrid)lines.push('print("Normal grid check")','print(result.check_integration(integration="normal_grid", samples='+Math.max(2048,2*samples)+'))');
+    const rule=!noisy.length
+      ?"Exact predictors need no numerical grid."
+      :normalGrid
+        ?"A nonlinear fit with this error model can use adaptive integration. The script also checks a normal grid when eligible."
+        :"Expect quadrature for this setup. The script prints the rule selected from the data.";
+    el("integrationHelp").textContent="The check holds estimates fixed. "+rule+
+      (noisy.length?" Compare the worst row and the average. Refit to see whether estimates change.":"");
+    el("integrationHelp").hidden=false;
+    lines.push("", "# Evaluate the fitted parameters again. Refit separately to compare estimates.",
+      'checks = result.check_integration(integration="auto")',
+      'print("Integration at fixed parameters", checks.attrs["integration"])',
+      'print(checks.to_string(index=False))',
+      'if not checks["samples"].any():', '    print("Analytic calculation. No grid used.")');
+    if(normalGrid)lines.push('if result.diagnostics["recommended_integration"] == "adaptive":',
+      '    print("Normal grid at fixed parameters")',
+      '    print(result.check_integration(integration="normal_grid", samples='+Math.max(2048,2*samples)+').to_string(index=False))');
   }
   if(mixed&&el("comparePopulation").checked){
-    lines.push("","# Same measurements and quadrature in both refits. Compare direct effects, not joint scores.",
+    lines.push("","# Both refits use the same measurements and quadrature. Compare slopes and scatter.",
       "print(result.sensitivity({",
       '    "Noisy only": {"population": "full", "integration": "quadrature"},',
       '    "Including exact": {"population": "joint", "integration": "quadrature"},',
@@ -701,6 +718,7 @@ function updateGuideReturn(){
 }
 function generate(){
   el("fitReview").hidden=el("comparePopulationLabel").hidden=true;
+  el("integrationHelp").hidden=true;
   syncRules();
   errorWidths.render();
   measurementPairs.render();
@@ -719,6 +737,7 @@ function generate(){
     el("status").textContent="";
   }catch(e){
     output="";
+    el("integrationHelp").hidden=true;
     el("python").textContent="# Waiting for model settings";
     el("status").textContent=e.message;
   }

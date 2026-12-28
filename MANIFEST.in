@@ -1,7 +1,9 @@
-include CITATION.cff CHANGELOG.md README.md LICENSE
+include CITATION.cff CHANGELOG.md README.md LICENSE CONTRIBUTING.md SECURITY.md
+include benchmarks/README.md packaging/PYPI.md
 recursive-include benchmarks *.py *.json
+recursive-include benchmarks/results *.svg
 recursive-include docs *.md *.svg
-include docs/assets/astrafit-walkthrough.gif docs/assets/astrafit-walkthrough.mp4
+include docs/assets/astrafit-walkthrough.mp4
 recursive-include examples *.py *.ipynb *.csv
 recursive-include tests *.py
 include website/build_docs.py website/check_docs.py website/builder.html website/check.cjs website/README.md website/fit-builder-coverage.md

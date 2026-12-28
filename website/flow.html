@@ -235,14 +235,14 @@ print(forecast)</code></pre>
           <button type="button" data-interval="bootstrap" aria-pressed="false">Pairs bootstrap</button>
         </div>
         <div id="posterior">
-          <h3>What changed in v1.2.2?</h3>
+          <h3>How does the blocked sampler update scatter?</h3>
           <p>For weak scatter, <a href="scatter-priors.html">choose a prior quantile</a> and compare posterior upper limits. If the likelihood has narrow peaks, <a href="adaptive.html">check the integral</a> before sampling. For separated solutions, use <a href="sampling.html">multimodal sampling</a> and inspect transitions across chains.</p>
           <p>Starting from a converged MAP fit, the default <code>blocked</code> sampler makes two proposals per iteration when scatter is free.</p>
           <ol>
             <li><strong>Joint move.</strong> Propose all coordinates together. The chain chooses an independent Student-t proposal 70% of the time and a local Gaussian walk otherwise.</li>
             <li><strong>Scatter move.</strong> Even if the joint move was rejected, propose a new log scatter alone. A slice through the MAP guides the proposal. The acceptance test uses the current full posterior and corrects for the proposal density.</li>
           </ol>
-          <p>Fixed scatter skips the extra move. <code>mixed</code> replays v1.2.1 behavior and <code>random_walk</code> uses the earlier local proposal. Joint and scatter acceptances are counted separately.</p>
+          <p>Fixed scatter skips the extra move. The <code>mixed</code> sampler combines local and independent proposals without the separate scatter move. The <code>random_walk</code> sampler uses local proposals only. Joint and scatter acceptances are counted separately.</p>
           <pre class="python"><code>draws = result.sample_posterior()
 print(draws.diagnostics)
 if draws.diagnostics["converged"]:

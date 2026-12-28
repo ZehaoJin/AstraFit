@@ -1,32 +1,30 @@
 # Recovery and interval checks
 
-Run the [extended benchmark](../benchmarks/extended.py) from the source
-root. The short run exercises two datasets, with intentionally short
-chains and only ten bootstrap resamples. Use the full run for the
-[recorded results](../benchmarks/extended.json). The archived runs used the
-original random walk. To reproduce that kernel, add `--sampler random_walk`.
-The v1.2.2 default is `--sampler blocked`. For the v1.2.1 kernel use
-`--sampler mixed`. Compare wall time as well as iteration counts because
-the blocked sampler evaluates the target again when scatter is free.
-For a fresh full run, `--require-diagnostics` makes any posterior diagnostic
-warning fail the command after saving the report. Short runs deliberately
-use too few draws to assess convergence.
+Use [extended.py](../benchmarks/extended.py) to compare fits on paired
+datasets, then assess how often intervals contain known values. Follow
+the [benchmark setup](../benchmarks/README.md) before running these commands.
 
 ```sh
 python -m benchmarks.extended
-python -m benchmarks.extended --full --output extended.json
+python -m benchmarks.extended --full --sampler blocked --require-diagnostics --output runs/extended.json
 ```
 
-The runner uses CPU and one PyTorch thread. It records optimization
-failures, bootstrap failures and sampler warnings separately. A failed
-trial gives a nonzero exit code after the report is written. Review
-diagnostics even on successful runs. Numerical results can vary by
-platform.
+The short run uses two seeds, 100 retained draws per chain and ten
+bootstrap refits per seed. Use it to check the workflow. The full design
+below uses one CPU thread in PyTorch. Its runtime depends on the sampler.
+The default `blocked` kernel evaluates the target again when scatter is
+free. Specify `--sampler mixed` or `--sampler random_walk` for a paired
+comparison and save each report under a separate name.
+
+The runner records optimization failures, bootstrap failures and sampler
+warnings separately. A failed trial gives a nonzero exit code after the
+report is written. With `--require-diagnostics`, a posterior dataset
+that fails the diagnostic checks also gives a nonzero exit code.
 
 ## Observation models
 
-Each row of the table below summarizes 20 datasets of 80 observations
-generated with seeds 0 through 19. We used the [linear generator](../benchmarks/simulate.py)
+The full design uses 20 datasets of 80 observations, seeds 0 through 19.
+The baseline uses the [linear generator](../benchmarks/simulate.py)
 and the default MAP priors. The relation has intercept 0.4, slope 1.2,
 Gaussian core scatter 0.2 and independent Gaussian response measurement
 SD 0.1. Except for the bimodal design, the predictors are exact independent
@@ -52,39 +50,22 @@ training sample. Test NLL is the mean conditional negative log density of
   mixture. This gives it extra information and leaves calibration
   uncertainty untested.
 
-The recorded run used AstraFit 1.0.0. All 140 recovery fits converged
-without a boundary warning. Across 1,600 training observations in the
-censoring experiment there were 292 upper limits, 270 lower limits and
-1,038 detections.
-
-| Training design and fit | Intercept RMSE | Slope RMSE | Median scatter | Test NLL |
-|---|---:|---:|---:|---:|
-| Contamination, single Gaussian | 0.0422 | 0.0421 | 0.3274 | 0.5425 |
-| Contamination, robust | 0.0263 | 0.0195 | 0.1933 | 0.1672 |
-| Uncensored reference | 0.0240 | 0.0198 | 0.1933 | −0.0801 |
-| Thresholds treated as measurements | 0.0349 | 0.4222 | 0.2829 | 0.9733 |
-| Limits modeled explicitly | 0.0299 | 0.0420 | 0.1908 | −0.0519 |
-| Bimodal predictors, single Gaussian | 0.0625 | 0.0400 | 0.2001 | 0.6625 |
-| Bimodal predictors, known mixture | 0.0471 | 0.0234 | 0.1751 | 0.2777 |
-
-Treating thresholds as measurements reduced the fitted slope by 0.419
-on average. Accounting for censoring brought its mean error below 0.001,
-with larger uncertainty than the uncensored reference. The known mixture
-improved slope RMSE and predictive NLL, yet underestimated scatter by
-0.027 on average. These paired experiments used the true censoring rule,
-tail settings and mixture parameters. They leave misspecification of
-those inputs untested.
+Compare slope and scatter errors with the test score for each pair.
+The robust model and the known mixture use the true generating parameters.
+Their comparison measures the value of that information under the stated
+design. To study calibration uncertainty, repeat the experiment with
+parameters estimated independently or learned within each training set.
 
 ## Interval coverage
 
-For each of the same 20 uncensored exact-predictor samples, we computed
-90% posterior credible intervals and 90% pairs-bootstrap percentile
-intervals. Four independent Metropolis chains each used 1,000 warmup
-iterations followed by 3,000 retained draws. Each bootstrap used 200
-resamples. We also computed pointwise 90% predictive intervals for 50
-new measured responses per dataset, including response measurement
-noise. Independent seed offsets were 20,000 for future data, 30,000
-for bootstrap, 40,000 for posterior and 50,000 for predictive simulation.
+For each of the same 20 uncensored exact-predictor samples the runner
+computes 90% posterior credible intervals and 90% pairs-bootstrap
+percentile intervals. Four independent Metropolis chains each use 1,000
+warmup steps followed by 3,000 retained draws. Each bootstrap uses 200
+resamples. The runner also computes pointwise 90% predictive intervals
+for 50 new measured responses per dataset, including response measurement
+noise. Seed offsets are 20,000 for future data, 30,000 for bootstrap,
+40,000 for posterior sampling and 50,000 for predictive simulation.
 
 The report separates all completed datasets from those passing the
 [diagnostic checks](sampling.md). For sampling, the checks require
@@ -93,15 +74,10 @@ least 400, and acceptance fractions between 0.1 and 0.8. For bootstrap
 they require all refits to succeed without hitting parameter boundaries.
 Filtering by these checks can introduce selection bias.
 
-All 20 posterior runs passed the checks. The largest split R-hat was
-1.00793, minimum bulk and tail effective sizes were 779 and 882, and
-chain acceptance fractions ranged from 0.158 to 0.302. All 4,000 bootstrap
-refits succeeded with no boundary warnings.
-
-| 90% interval | Intercept | Slope | Scatter | Future measurement | Predictive Monte Carlo SE |
-|---|---:|---:|---:|---:|---:|
-| Posterior | 18/20 | 19/20 | 19/20 | 890/1,000 | 1.08 percentage points |
-| Bootstrap | 18/20 | 19/20 | 19/20 | 869/1,000 | 1.18 percentage points |
+Read `all_completed` and `passed` together. For each parameter divide
+its `covered` count by `datasets` in the corresponding group. For
+predictive coverage divide `predictive_hits` by `predictive_total`.
+If a denominator is zero, report the estimate as unavailable.
 
 Twenty datasets provide a coarse check. Even if the true coverage is
 90%, a parameter coverage estimate from 20 independent datasets has a
