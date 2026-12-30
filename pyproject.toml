@@ -1,15 +1,36 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "astrafit"
 version = "1.4.2"
-description = "A Statistical Toolkit for Regression Analysis with measurement errors and intrinsic scatter"
-authors = [{name = "Zehao Jin"}]
-keywords = ["regression", "measurement errors", "intrinsic scatter", "model selection"]
+description = "Linear and nonlinear regression with multiple predictors, measurement errors and intrinsic scatter"
+authors = [
+    {name = "Zehao Jin"},
+    {name = "Mohammad Ali-Dib"},
+    {name = "Benjamin Davis"},
+]
+maintainers = [{name = "Zehao Jin"}]
+keywords = [
+    "regression",
+    "errors-in-variables",
+    "intrinsic scatter",
+    "nonlinear regression",
+    "Bayesian inference",
+    "model comparison",
+    "astronomy",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 readme = "packaging/PYPI.md"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "pandas>=2", "scipy>=1.11", "sympy>=1.12", "torch>=2.2"]
 
@@ -20,10 +41,13 @@ docs = ["beautifulsoup4>=4.12"]
 notebook = ["matplotlib>=3.7", "jupyterlab>=4"]
 
 [project.urls]
-Repository = "https://github.com/ZehaoJin/AstraFit"
-Documentation = "https://github.com/ZehaoJin/AstraFit/blob/main/docs/api.md"
-Changelog = "https://github.com/ZehaoJin/AstraFit/blob/main/CHANGELOG.md"
+Homepage = "https://zehaojin.github.io/AstraFit/flow.html"
+Documentation = "https://zehaojin.github.io/AstraFit/guide.html"
+"Fit Builder" = "https://zehaojin.github.io/AstraFit/index.html"
+"API Reference" = "https://zehaojin.github.io/AstraFit/api.html"
+"Source Code" = "https://github.com/ZehaoJin/AstraFit"
 Issues = "https://github.com/ZehaoJin/AstraFit/issues"
+Changelog = "https://zehaojin.github.io/AstraFit/changelog.html"
 
 [tool.setuptools]
 packages = ["astrafit"]
