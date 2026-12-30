@@ -101,8 +101,15 @@ for page, doc in pages.items():
     for tag in doc.select("a[href],link[href],img[src],script[src],video[src]"):
         check_target(page, tag.get("href") or tag.get("src"))
 
-readme = BeautifulSoup((lib / "README.md").read_text(encoding="utf8"), "html.parser")
-assert readme.select_one('a[href="docs/assets/astrafit-walkthrough.mp4"] img[alt]')
+readme_md = (lib / "README.md").read_text(encoding="utf8")
+# GitHub renders a standalone attachment URL as a player. A file link opens the MP4 blob.
+header = readme_md.partition("\n## ")[0]
+clips = re.findall(r"\n\n(https://github\.com/user-attachments/assets/[0-9a-f-]{36})(?=\n\n)", header)
+assert len(clips) == 1, "Keep the GitHub walkthrough URL in its own README paragraph"
+assert "docs/assets/astrafit-walkthrough.mp4" not in header
+assert clips[0] not in str(pages["guide.html"]), "The website should play the local MP4"
+
+readme = BeautifulSoup(readme_md, "html.parser")
 for image in readme.select("img[src], source[srcset]"):
     url = urlsplit(image.get("src") or image["srcset"])
     if not url.scheme and not url.netloc:

@@ -28,10 +28,10 @@
 </p>
 
 <p align="center">
-  <a href="docs/assets/astrafit-walkthrough.mp4">
-    <img src="docs/assets/readme/watch.svg" width="800" alt="Watch how AstraFit works (40-second MP4)">
-  </a>
+  <strong>Watch how AstraFit works</strong>
 </p>
+
+https://github.com/user-attachments/assets/89e3391d-44fd-4ddf-ba57-a306f8f08eef
 
 <p align="center">
   <a href="website/README.md#try-the-fit-builder"><strong>Open Fit Builder →</strong></a><br>
