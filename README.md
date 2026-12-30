@@ -27,10 +27,6 @@
   <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT license"></a>
 </p>
 
-<p align="center">
-  <strong>Watch how AstraFit works</strong>
-</p>
-
 https://github.com/user-attachments/assets/89e3391d-44fd-4ddf-ba57-a306f8f08eef
 
 <p align="center">
