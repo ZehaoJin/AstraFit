@@ -15,20 +15,15 @@ AstraFit fits and compares **linear and nonlinear equations** when both predicto
 
 ## Install
 
-Use Python 3.10 or newer. From a source checkout or unpacked source distribution, run the commands below in a virtual environment.
-
-**Library only**
+Install AstraFit in a virtual environment with Python 3.10 or newer.
 
 ```sh
-python -m pip install .
+python -m pip install astrafit
 ```
 
-**Library and [example notebook](examples/getting_started.ipynb) with plots**
-
-```sh
-python -m pip install -e ".[notebook]"
-python -m jupyterlab examples/getting_started.ipynb
-```
+- **GPU support.** For an NVIDIA GPU, follow the [CUDA setup instructions](docs/api.md#cpu-and-nvidia-cuda).
+- **Example notebook.** Save the [notebook](examples/getting_started.ipynb) and [sample CSV](examples/synthetic_data.csv) in the same folder. Open the notebook in Jupyter with AstraFit and Matplotlib installed.
+- **From source.** Run `python -m pip install .` from the root of a checkout or unpacked source distribution.
 
 ## Specify Equations
 
@@ -61,9 +56,14 @@ The [sample CSV](examples/synthetic_data.csv) contains 240 observations [simulat
 ```python
 import pandas as pd
 
-data = pd.read_csv("examples/synthetic_data.csv")
+data = pd.read_csv(
+    "https://zehaojin.github.io/AstraFit/"
+    "examples/synthetic_data.csv"
+)
 print(data.head())
 ```
+
+To work offline, save the CSV in your working directory and use `pd.read_csv("synthetic_data.csv")`. From the repository root, use `pd.read_csv("examples/synthetic_data.csv")`.
 
 | Variable | Measurement error | CSV columns |
 |---|---|---|
@@ -319,7 +319,7 @@ fits.pareto_front("bic")
 <summary>Run the tests and examples</summary>
 
 ```sh
-python -m pip install -e ".[plot,test]"
+python -m pip install -e ".[test]"
 python -m pytest -q
 python examples/quickstart.py
 python examples/search.py

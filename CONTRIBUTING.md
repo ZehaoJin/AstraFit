@@ -35,6 +35,9 @@ PyPI description. If a display equation changes, review its alt text in
 the script and run `python packaging/make_pypi.py --render` with Matplotlib
 3.10.0. Commit the updated description, images and checksums together.
 Run `python packaging/make_pypi.py --check` to verify they are in sync.
+For a new release, set `RELEASE_TAG` in the generator to the distribution
+tag before regenerating the description. PyPI images and source links
+use that tag so they continue to match the published version.
 
 Describe the change, tests and remaining limitations in your pull request.
 Contributions are distributed under the [MIT license](LICENSE).

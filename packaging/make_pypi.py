@@ -17,9 +17,12 @@ ASSETS = ROOT / "docs/assets/pypi"
 DESCRIPTION = ROOT / "packaging/PYPI.md"
 RECEIPT = ROOT / "packaging/equations.sha256"
 GH = "https://github.com/ZehaoJin/AstraFit"
-RAW = "https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/"
+# v1.4.2 records the validation freeze. Link to the distribution source instead.
+RELEASE_TAG = "pypi-1.4.2"
+RAW = f"https://raw.githubusercontent.com/ZehaoJin/AstraFit/{RELEASE_TAG}/"
 SITE = "https://zehaojin.github.io/AstraFit/"
 PAGES = {
+    "GUIDE.md": "guide.html",
     "docs/method.md": "method.html", "docs/api.md": "api.html",
     "benchmarks/README.md": "benchmarks.html", "CHANGELOG.md": "changelog.html",
     "examples/synthetic_data.csv": "examples/synthetic_data.csv",
@@ -95,13 +98,11 @@ def rewrite(ref):
     url = urlsplit(ref)
     if url.scheme or url.netloc or not url.path:
         return ref
-    if url.path == "website/README.md":
-        return SITE + {"interactive-guide": "flow.html", "try-the-fit-builder": "index.html"}[url.fragment]
     if url.path.startswith("docs/assets/"):
         return RAW + ref
     if url.path in PAGES:
         return SITE + PAGES[url.path] + (("#" + url.fragment) if url.fragment else "")
-    return GH + "/blob/main/" + ref
+    return f"{GH}/blob/{RELEASE_TAG}/{ref}"
 
 
 def description(source, images):
@@ -120,11 +121,6 @@ def description(source, images):
     md, n = re.subn(r'<picture>\s*<source [^>]*>\s*(<img [^>]+>)\s*</picture>', r'\1', md)
     if n != 1:
         raise ValueError("Review the README header and video markup")
-    # Keep a single absolute URL in the copyable example.
-    replace('From the root of a source checkout, use Python 3.10 or newer.', 'Use Python 3.10 or newer.')
-    replace('python -m pip install .\n', 'python -m pip install astrafit\n')
-    replace('data = pd.read_csv("examples/synthetic_data.csv")',
-            'data = pd.read_csv(\n    "' + SITE + '"\n    "examples/synthetic_data.csv"\n)')
     replace('install it from the repository root with the', 'install it with the')
     replace('npx skills add ./skills/astrafit', 'npx skills add ZehaoJin/AstraFit --skill astrafit')
     banner = ('<p align="center">\n  <a href="' + SITE + 'guide.html#walkthrough">\n'

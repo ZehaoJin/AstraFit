@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="website/README.md#interactive-guide"><strong>Documentation website</strong></a> ·
+  <a href="https://zehaojin.github.io/AstraFit/flow.html"><strong>Documentation website</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="examples/getting_started.ipynb">Notebook</a> ·
   <a href="docs/method.md">Method</a> ·
@@ -30,17 +30,19 @@
 https://github.com/user-attachments/assets/89e3391d-44fd-4ddf-ba57-a306f8f08eef
 
 <p align="center">
-  <a href="website/README.md#try-the-fit-builder"><strong>Open Fit Builder →</strong></a><br>
+  <a href="https://zehaojin.github.io/AstraFit/index.html"><strong>Open Fit Builder →</strong></a><br>
   Enter your equation and CSV columns to generate a Python script you can run locally.
 </p>
 
 ## Install
 
-From the root of a source checkout, use Python 3.10 or newer.
+Use Python 3.10 or newer.
 
 ```sh
-python -m pip install .
+pip install astrafit
 ```
+
+See the [installation guide](GUIDE.md#install) for GPU setup and installation from source.
 
 ## Why AstraFit?
 
@@ -66,7 +68,10 @@ $$
 import astrafit as af
 import pandas as pd
 
-data = pd.read_csv("examples/synthetic_data.csv")
+data = pd.read_csv(
+    "https://zehaojin.github.io/AstraFit/"
+    "examples/synthetic_data.csv"
+)
 ```
 
 **First three rows** (rounded to three decimals)

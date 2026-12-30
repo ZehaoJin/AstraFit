@@ -1,6 +1,6 @@
 <p align="center">
   <a id="user-content-top"></a>
-  <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/astrafit-header.svg" width="420" alt="AstraFit — A Statistical Toolkit for Regression Analysis">
+  <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/astrafit-header.svg" width="420" alt="AstraFit — A Statistical Toolkit for Regression Analysis">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://zehaojin.github.io/AstraFit/flow.html"><strong>Documentation&nbsp;website</strong></a> ·
   <a href="#quick-start">Quick&nbsp;start</a> ·
-  <a href="https://github.com/ZehaoJin/AstraFit/blob/main/examples/getting_started.ipynb">Notebook</a> ·
+  <a href="https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/examples/getting_started.ipynb">Notebook</a> ·
   <a href="https://zehaojin.github.io/AstraFit/method.html">Method</a> ·
   <a href="https://zehaojin.github.io/AstraFit/api.html">API</a> ·
   <a href="#ai-agent-skill">AI&nbsp;agent&nbsp;skill</a> ·
@@ -18,15 +18,15 @@
 </p>
 
 <p align="center">
-  <a href="https://zehaojin.github.io/AstraFit/changelog.html"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/readme/version.svg" alt="AstraFit version 1.4.2"></a>
-  <a href="#install"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/readme/python.svg" alt="Python 3.10 or newer"></a>
-  <a href="https://zehaojin.github.io/AstraFit/api.html#cpu-and-nvidia-cuda"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/readme/device.svg" alt="PyTorch on CPU or CUDA"></a>
-  <a href="https://github.com/ZehaoJin/AstraFit/blob/main/LICENSE"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/readme/license.svg" alt="MIT license"></a>
+  <a href="https://zehaojin.github.io/AstraFit/changelog.html"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/version.svg" alt="AstraFit version 1.4.2"></a>
+  <a href="#install"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/python.svg" alt="Python 3.10 or newer"></a>
+  <a href="https://zehaojin.github.io/AstraFit/api.html#cpu-and-nvidia-cuda"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/device.svg" alt="PyTorch on CPU or CUDA"></a>
+  <a href="https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/LICENSE"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/license.svg" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <a href="https://zehaojin.github.io/AstraFit/guide.html#walkthrough">
-    <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/readme/watch.svg" width="800" alt="Play the 40-second AstraFit walkthrough on the documentation website">
+    <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/watch.svg" width="800" alt="Play the 40-second AstraFit walkthrough on the documentation website">
   </a>
 </p>
 
@@ -40,8 +40,10 @@
 Use Python 3.10 or newer.
 
 ```sh
-python -m pip install astrafit
+pip install astrafit
 ```
+
+See the [installation guide](https://zehaojin.github.io/AstraFit/guide.html#install) for GPU setup and installation from source.
 
 ## Why AstraFit?
 
@@ -57,7 +59,7 @@ python -m pip install astrafit
 To fit this equation to [240 simulated observations](https://zehaojin.github.io/AstraFit/examples/synthetic_data.csv), we estimate four coefficients (𝑎, 𝑏, 𝑐, 𝑑) and the standard deviation σ<sub>int</sub> of the intrinsic scatter term (ϵ).
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/pypi/model.png" width="543" alt="y_true = (a + b x₁) exp(−c x₂²) + d x₃ + ε, where ε is normally distributed with mean zero and standard deviation σ_int.">
+  <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/pypi/model.png" width="543" alt="y_true = (a + b x₁) exp(−c x₂²) + d x₃ + ε, where ε is normally distributed with mean zero and standard deviation σ_int.">
 </p>
 
 ### Load the measurements
@@ -116,7 +118,7 @@ AIC (ML) = -102.033   BIC (ML) = -84.6295   Log evidence (Laplace) = 30.5605
 Warning: The predictor population does not condition on exact covariates x_1. If they inform noisy predictors, compare population='joint' or a calibrated joint mixture.
 ```
 
-The **`x_1` warning** asks whether the **true values** of `x_2` and `x_3` have different distributions at the two settings of `x_1`. The [simulation](https://github.com/ZehaoJin/AstraFit/blob/main/examples/generate_data.py) assigns `x_1` independently, so the default assumption of a common distribution holds here.
+The **`x_1` warning** asks whether the **true values** of `x_2` and `x_3` have different distributions at the two settings of `x_1`. The [simulation](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/examples/generate_data.py) assigns `x_1` independently, so the default assumption of a common distribution holds here.
 
 Print the fitted equation as LaTeX with local standard errors on the coefficients. The rendered output follows.
 
@@ -125,13 +127,13 @@ print(result.latex(error=True))
 ```
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/pypi/fit.png" width="549" alt="y = (1.61795 ± 0.0485919) x₃ + ((1.50158 ± 0.0343055) + (0.962305 ± 0.0354486) x₁) exp(−(0.842388 ± 0.0366079) x₂²)">
+  <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/pypi/fit.png" width="549" alt="y = (1.61795 ± 0.0485919) x₃ + ((1.50158 ± 0.0343055) + (0.962305 ± 0.0354486) x₁) exp(−(0.842388 ± 0.0366079) x₂²)">
 </p>
 
 The simulation used the following **true mean equation**.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/main/docs/assets/pypi/truth.png" width="298" alt="μ_y = 1.6 x₃ + (1.5 + x₁) exp(−0.8 x₂²).">
+  <img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/pypi/truth.png" width="298" alt="μ_y = 1.6 x₃ + (1.5 + x₁) exp(−0.8 x₂²).">
 </p>
 
 The estimated intrinsic scatter is **0.110 ± 0.015** (local standard error). The simulation used **0.120**.
@@ -146,7 +148,7 @@ The estimated intrinsic scatter is **0.110 ± 0.015** (local standard error). Th
 | Fit statistics | `result.stats` |
 | Convergence and warnings | `result.converged`, `result.diagnostics["warnings"]` |
 
-[Explore all fit results in the notebook](https://github.com/ZehaoJin/AstraFit/blob/main/examples/getting_started.ipynb)
+[Explore all fit results in the notebook](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/examples/getting_started.ipynb)
 
 ## Comparing equations
 
@@ -178,11 +180,11 @@ print(ranking[["id", "cv_rmse", "cv_nll"]].round(3))
 
 The empty dictionaries show that no fits or folds failed and no models were omitted. The exponential has lower held-out root mean squared error (`cv_rmse`) and mean negative log likelihood (`cv_nll`).
 
-Use [`af.EquationLibrary.from_pysr()`](https://github.com/ZehaoJin/AstraFit/blob/main/examples/search.py) to refit candidates from [PySR](https://github.com/astroautomata/PySR).
+Use [`af.EquationLibrary.from_pysr()`](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/examples/search.py) to refit candidates from [PySR](https://github.com/astroautomata/PySR).
 
 ## AI agent skill
 
-The [AstraFit skill](https://github.com/ZehaoJin/AstraFit/blob/main/skills/astrafit/SKILL.md) helps coding agents interpret error bars, apply constraints, review fit warnings and compare equations. Share the file with your agent or install it with the [Skills CLI](https://github.com/vercel-labs/skills#quick-start).
+The [AstraFit skill](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/skills/astrafit/SKILL.md) helps coding agents interpret error bars, apply constraints, review fit warnings and compare equations. Share the file with your agent or install it with the [Skills CLI](https://github.com/vercel-labs/skills#quick-start).
 
 ```sh
 npx skills add ZehaoJin/AstraFit --skill astrafit
@@ -194,7 +196,7 @@ The full scientific benchmark is under development. The [benchmark guide](https:
 
 ## Citation
 
-If you use AstraFit in research, please cite the software version you used. Select **Cite this repository** on GitHub or use the metadata in [CITATION.cff](https://github.com/ZehaoJin/AstraFit/blob/main/CITATION.cff).
+If you use AstraFit in research, please cite the software version you used. Select **Cite this repository** on GitHub or use the metadata in [CITATION.cff](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/CITATION.cff).
 
 ## Contributors and acknowledgments
 
@@ -217,6 +219,6 @@ Thank you to the people who have contributed to AstraFit.
   </tr>
 </table>
 
-We welcome new examples, documentation improvements and reproducible reports. For a fitting question, share a small synthetic dataset, your equation and the relevant diagnostics. See [Contributing](https://github.com/ZehaoJin/AstraFit/blob/main/CONTRIBUTING.md) and [Security](https://github.com/ZehaoJin/AstraFit/blob/main/SECURITY.md).
+We welcome new examples, documentation improvements and reproducible reports. For a fitting question, share a small synthetic dataset, your equation and the relevant diagnostics. See [Contributing](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/CONTRIBUTING.md) and [Security](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/SECURITY.md).
 
-[MIT license](https://github.com/ZehaoJin/AstraFit/blob/main/LICENSE) · [Release notes](https://zehaojin.github.io/AstraFit/changelog.html) · [Back to top](#top)
+[MIT license](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/LICENSE) · [Release notes](https://zehaojin.github.io/AstraFit/changelog.html) · [Back to top](#top)
