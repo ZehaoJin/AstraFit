@@ -1,6 +1,8 @@
 include CITATION.cff CHANGELOG.md README.md GUIDE.md LICENSE CONTRIBUTING.md SECURITY.md
 include skills/astrafit/SKILL.md
 include benchmarks/README.md packaging/PYPI.md
+include packaging/make_pypi.py packaging/equations.sha256
+include docs/assets/pypi/*.png
 recursive-include benchmarks *.py *.json
 recursive-include benchmarks/results *.svg
 recursive-include docs *.md *.svg

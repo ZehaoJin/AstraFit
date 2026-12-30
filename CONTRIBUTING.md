@@ -30,5 +30,11 @@ and check the generated Python. Keep local builds and exploratory output
 outside version control. Run notebooks from a fresh kernel and remove
 local paths from saved output.
 
+Edit `README.md` and run `python packaging/make_pypi.py` to refresh the
+PyPI description. If a display equation changes, review its alt text in
+the script and run `python packaging/make_pypi.py --render` with Matplotlib
+3.10.0. Commit the updated description, images and checksums together.
+Run `python packaging/make_pypi.py --check` to verify they are in sync.
+
 Describe the change, tests and remaining limitations in your pull request.
 Contributions are distributed under the [MIT license](LICENSE).
