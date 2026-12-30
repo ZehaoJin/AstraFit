@@ -23,7 +23,7 @@ pages = {
     p.name: BeautifulSoup(p.read_text(encoding="utf8"), "html.parser") for p in dist.glob("*.html")
 }
 node = os.environ.get("NODE", "node")
-sources = {"guide": lib / "README.md", "benchmarks": lib / "benchmarks/README.md",
+sources = {"guide": lib / "GUIDE.md", "benchmarks": lib / "benchmarks/README.md",
            **{p.stem: p for p in (lib / "docs").glob("*.md")}}
 if (lib / "CHANGELOG.md").exists():
     sources["changelog"] = lib / "CHANGELOG.md"
@@ -100,6 +100,13 @@ for page, doc in pages.items():
     assert len(doc.select("[id]")) == len({e["id"] for e in doc.select("[id]")})
     for tag in doc.select("a[href],link[href],img[src],script[src],video[src]"):
         check_target(page, tag.get("href") or tag.get("src"))
+
+readme = BeautifulSoup((lib / "README.md").read_text(encoding="utf8"), "html.parser")
+assert readme.select_one('a[href="docs/assets/astrafit-walkthrough.mp4"] img[alt]')
+for image in readme.select("img[src], source[srcset]"):
+    url = urlsplit(image.get("src") or image["srcset"])
+    if not url.scheme and not url.netloc:
+        assert (lib / unquote(url.path)).is_file(), url.path
 
 intro = sources["guide"].read_text(encoding="utf8").partition("### Contents")[0]
 assert "](docs/assets/astrafit-walkthrough.mp4)" in intro

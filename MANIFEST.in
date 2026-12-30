@@ -1,4 +1,5 @@
-include CITATION.cff CHANGELOG.md README.md LICENSE CONTRIBUTING.md SECURITY.md
+include CITATION.cff CHANGELOG.md README.md GUIDE.md LICENSE CONTRIBUTING.md SECURITY.md
+include skills/astrafit/SKILL.md
 include benchmarks/README.md packaging/PYPI.md
 recursive-include benchmarks *.py *.json
 recursive-include benchmarks/results *.svg

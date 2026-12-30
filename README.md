@@ -1,239 +1,164 @@
 <p align="center">
+  <a id="top" name="top"></a>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/astrafit-header-dark.svg">
-    <img src="docs/assets/astrafit-header.svg" width="520" alt="AstraFit — A Statistical Toolkit for Regression Analysis">
+    <img src="docs/assets/astrafit-header.svg" width="420" alt="AstraFit — A Statistical Toolkit for Regression Analysis">
   </picture>
 </p>
 
-AstraFit fits and compares **linear and nonlinear equations** when both predictors and responses have measurement errors. It estimates intrinsic scatter, handles asymmetric uncertainties and lets you constrain the true predictor values. Fits run on CPU or NVIDIA CUDA.
+<p align="center">
+  <strong>Linear and nonlinear regression with multiple predictors, measurement errors and intrinsic scatter</strong>
+</p>
 
-[Watch the walkthrough (MP4, 40 seconds)](docs/assets/astrafit-walkthrough.mp4) · [Try the notebook](examples/getting_started.ipynb) · [Build a fit offline](website/README.md)
+<p align="center">
+  <a href="website/README.md#interactive-guide"><strong>Documentation website</strong></a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="examples/getting_started.ipynb">Notebook</a> ·
+  <a href="docs/method.md">Method</a> ·
+  <a href="docs/api.md">API</a> ·
+  <a href="#ai-agent-skill">AI agent skill</a> ·
+  <a href="#citation">Cite</a>
+</p>
 
-### Contents
+<p align="center">
+  <a href="CHANGELOG.md"><img src="docs/assets/readme/version.svg" alt="AstraFit version 1.4.2"></a>
+  <a href="#install"><img src="docs/assets/readme/python.svg" alt="Python 3.10 or newer"></a>
+  <a href="docs/api.md#cpu-and-nvidia-cuda"><img src="docs/assets/readme/device.svg" alt="PyTorch on CPU or CUDA"></a>
+  <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT license"></a>
+</p>
 
-[Install](#install) · [Specify Equations](#specify-equations) · [Load Data](#load-data) · [Fitting](#fitting) · [Get Fitting Results](#get-fitting-results) · [Rate Models](#rate-models) · [Resources](#resources) · [Citation](#citation)
+<p align="center">
+  <a href="docs/assets/astrafit-walkthrough.mp4">
+    <img src="docs/assets/readme/watch.svg" width="800" alt="Watch how AstraFit works (40-second MP4)">
+  </a>
+</p>
+
+<p align="center">
+  <a href="website/README.md#try-the-fit-builder"><strong>Open Fit Builder →</strong></a><br>
+  Enter your equation and CSV columns to generate a Python script you can run locally.
+</p>
 
 ## Install
 
-Use Python 3.10 or newer. From a source checkout or unpacked source distribution, run the commands below in a virtual environment.
-
-**Library only**
+From the root of a source checkout, use Python 3.10 or newer.
 
 ```sh
 python -m pip install .
 ```
 
-**Library and [example notebook](examples/getting_started.ipynb) with plots**
+## Why AstraFit?
 
-```sh
-python -m pip install -e ".[notebook]"
-python -m jupyterlab examples/getting_started.ipynb
-```
+- Fit **linear and nonlinear equations** with one or more predictors $(x)$ and one continuous response $(y)$.
+- Model **measurement errors** in the predictors and response, including asymmetric error bars.
+- Estimate **coefficients and intrinsic scatter** with their standard errors.
+- Set **physical limits** on true predictor values and bounds or priors on coefficients.
+- **Compare models** using cross-validation, AIC or BIC.
+- Run on a **CPU** or use an **NVIDIA GPU** with [CUDA-enabled PyTorch](docs/api.md#cpu-and-nvidia-cuda).
 
-## Specify Equations
+## Quick start
 
-Write the right-hand side of the relation as a Python string. The example fits four coefficients and estimates the intrinsic scatter in $y$.
+To fit this equation to [240 simulated observations](examples/synthetic_data.csv), we estimate four coefficients $(a, b, c, d)$ and the standard deviation $\sigma_{\mathrm{int}}$ of the intrinsic scatter term $(\epsilon)$.
+
+$$
+y_{\mathrm{true}}=(a+b x_1)\exp(-c x_2^2)+d x_3+\epsilon,
+\qquad \epsilon\sim\mathcal{N}(0,\sigma_{\mathrm{int}}^2).
+$$
+
+### Load the measurements
 
 ```python
 import astrafit as af
-
-equation = "(a + b*x_1) * exp(-c*x_2**2) + d*x_3"
-```
-
-$$
-y = (a + b x_1)\exp(-c x_2^2) + d x_3 + \epsilon,
-\qquad \epsilon \sim \mathcal{N}(0,\sigma_{\mathrm{int}}^2).
-$$
-
-Here `x_1`, `x_2` and `x_3` are data columns. AstraFit infers `a`, `b`, `c` and `d` as coefficients. Leave $\epsilon$ out of the string because AstraFit estimates $\sigma_{\mathrm{int}}$ during fitting.
-
-You can also use `af.simplify()` to reduce a longer expression to the same relation.
-
-```python
-raw = "(2*a + 2*b*x_1)/2 * exp(-c*x_2*x_2) + d*x_3"
-print(af.simplify(raw))
-```
-
-## Load Data
-
-The [sample CSV](examples/synthetic_data.csv) contains 240 observations [simulated](examples/generate_data.py) with an intrinsic scatter of 0.12.
-
-```python
 import pandas as pd
 
 data = pd.read_csv("examples/synthetic_data.csv")
-print(data.head())
 ```
 
-| Variable | Measurement error | CSV columns |
-|---|---|---|
-| $y$ | Asymmetric | `y`, `y_std_minus`, `y_std_plus` |
-| $x_1$ | None | `x_1` |
-| $x_2$ | Symmetric | `x_2`, `x_2_std` |
-| $x_3$ | Asymmetric | `x_3`, `x_3_std_minus`, `x_3_std_plus` |
+**First three rows** (rounded to three decimals)
 
-AstraFit matches columns by name and ignores unrelated columns. Column order is flexible. The response defaults to `y`. Use `target="name"` in `af.fit()` to change it.
+```text
+    y  y_std_minus  y_std_plus  x_1     x_2  x_2_std    x_3  x_3_std_minus  x_3_std_plus
+0.999        0.100       0.050    0   1.672    0.084  0.416          0.050         0.112
+3.079        0.100       0.050    1  -0.219    0.087  0.307          0.064         0.099
+1.547        0.100       0.050    1  -1.031    0.074  0.251          0.065         0.103
+```
 
-**Error bars can vary by observation and by variable**, including $y$. Give widths as nonnegative magnitudes in the variable’s units. Omit error columns for an exact variable.
+- `x_1` is a binary predictor with no measurement error.
+- `x_2_std` gives the symmetric measurement error on `x_2`.
+- `x_3` and `y` have asymmetric measurement errors given by the `_std_minus` and `_std_plus` columns.
 
-For each data point, a complete `_std_minus` and `_std_plus` pair overrides `_std`. Leave both blank to use `_std`.
+### Fit the equation
 
-| `x_std` | `x_std_minus` | `x_std_plus` | Error used for this row |
-|---:|---:|---:|---|
-| 0.10 | 0.05 | 0.15 | Asymmetric (−0.05, +0.15) |
-| 0.10 | blank | blank | Symmetric (±0.10) |
-| 0.10 | 0 | 0 | Exact |
-| 0.10 | 0.05 | blank | Error, incomplete pair |
-
-You can also build a DataFrame with [`af.from_arrays(X, y)`](docs/api.md#inputs) or pass uncertainties directly to `af.fit()` with `errors=`.
-
-### When one predictor is exact
-
-Suppose `x` is noisy and `w` is exact. By default the model estimates the
-distribution of true `x` without using `w`. If the two are correlated, this
-can assign an apparent effect to `w` even when predictions look accurate.
-For continuous predictors with a plausible joint Gaussian distribution,
-try `af.fit("a+b*x+c*w", data, population="joint")`. Leave the uncertainty
-of `w` at zero. Compare the coefficients and uncertainty with the default.
-See [mixed predictors](docs/method.md#mixing-noisy-and-exact-predictors)
-and [comparing equations](docs/comparison.md) for assumption checks.
-
-## Fitting
+`x_3` is a fraction ranging from 0 to 1. Use `constraints={"x_3": (0, 1)}` to restrict its true value to this range and `bounds={"c": (0, None)}` to keep the coefficient `c` nonnegative.
 
 ```python
-import torch
-
-torch.set_num_threads(1)  # Optional for this small dataset
 result = af.fit(
-    equation,
+    "(a + b*x_1) * exp(-c*x_2**2) + d*x_3",
     data,
     constraints={"x_3": (0, 1)},
     bounds={"c": (0, None)},
     integration="quadrature",
 )
-```
-
-| Option | Effect in this fit |
-|---|---|
-| `constraints` | Restrict the **true predictor** to $0 \leq x_3 \leq 1$. A noisy measurement can fall outside that interval. |
-| `bounds` | Restrict the **coefficient** to $c \geq 0$ so the exponential cannot grow as $x_2^2$ increases. |
-| `integration="quadrature"` | Average the likelihood over plausible true inputs. The usual default, `"tangent"`, uses a local linear approximation. Gaps and Boolean domains select quadrature automatically. |
-
-AstraFit fits the coefficients and intrinsic scatter together. PyTorch computes the likelihood and gradients. The default estimator is maximum a posteriori (MAP). Set `estimator="ml"` for maximum likelihood.
-
-Fits use the CPU by default. With an NVIDIA GPU and CUDA-enabled PyTorch, pass [`device="cuda"`](docs/api.md#cpu-and-nvidia-cuda) to `af.fit()` or `models.fit()`. Both use double precision.
-
-### Restrict true predictors
-
-You can combine three rules in the original units of your predictors. Each possible set of true values must satisfy every rule.
-
-| Rule | Example | Allowed true values |
-|---|---|---|
-| Inclusive limits or linear constraints | `constraints={"x_3": (0, 1)}` | $0 \leq x_3 \leq 1$ |
-| Open gaps | `exclude={"x_3": [(0.4, 0.6)]}` | $x_3 \leq 0.4$ or $x_3 \geq 0.6$ |
-| Boolean function | `domain=allowed` | $x_2^2 + x_3^2 \leq 1$ |
-
-With this gap, an uncertain reading of 0.5 stays in the fit. An exact value of 0.5 raises an error. The two endpoints remain eligible.
-
-The animation combines all three rules in this separate example. The notebook fit above uses only the first rule and a coefficient bound.
-
-```python
-def allowed(x):
-    return x["x_2"]**2 + x["x_3"]**2 <= 1
-
-restricted = af.Model(
-    equation,
-    constraints={"x_3": (0, 1)},
-    exclude={"x_3": [(0.4, 0.6)]},
-    domain=allowed,
-    bounds={"c": (0, None)},
-)
-```
-
-Use the same keywords in `af.fit()` or generate the function in the [fit builder](website/README.md). It must return one Boolean per candidate point, on the same PyTorch device. For a complete fit with its own simulated data, run [physical_domain.py](examples/physical_domain.py). See the [domain guide](docs/domains.md#numerical-checks) for accuracy checks.
-
-## Get Fitting Results
-
-```python
 print(result.summary())
 ```
 
-In Jupyter, put `result.summary()` at the end of a cell for formatted tables. Check convergence and warnings before interpreting the results.
+**Output**
 
-The estimated intrinsic scatter is **0.110 ± 0.015**, close to the simulated value of 0.120.
-
-| Parameter | Simulated | Estimate | Local standard error |
-|---|---:|---:|---:|
-| $a$ | 1.500 | 1.502 | 0.034 |
-| $b$ | 1.000 | 0.962 | 0.035 |
-| $c$ | 0.800 | 0.842 | 0.037 |
-| $d$ | 1.600 | 1.618 | 0.049 |
-| $\sigma_{\mathrm{int}}$ | 0.120 | 0.110 | 0.015 |
-
-When scatter is small compared with measurement noise, the default lognormal prior can pull the estimate upward. You can [compare priors](docs/api.md#scatter-and-prior-sensitivity) with `result.sensitivity(...)`. For [`scatter_prior="half_cauchy"`](docs/scatter-priors.md), set the scale with `scatter_median` in the units of $y$.
-
-### When a fit needs a closer check
-
-Review `af.FitWarning` and `result.summary()` before
-interpreting coefficients. The summary distinguishes the fitted equation
-from the maximum-likelihood estimates used for AIC and BIC.
-
-In this example `x_1` is an independently assigned binary setting. It enters
-the equation as an exact covariate. The warning about conditioning on exact
-inputs is a prompt to check that design assumption. If an exact measurement
-informs a noisy predictor, compare scientifically plausible models for their
-[joint population](docs/observation.md).
-
-- **Units and origin.** For a trend in calendar years, a default prior on
-  the intercept refers to year zero. Center time on a meaningful date and
-  set priors in those coordinates. [Check large MAP–ML shifts](docs/method.md#checking-prior-sensitivity).
-- **Population shape.** Skewed noisy measurements can make a straight law
-  look curved. Compare a [calibrated population](docs/observation.md#calibrated-predictor-mixtures)
-  and check whether exact covariates help recover noisy predictors.
-- **Nonlinear tangents.** Run `result.check_integration(integration="auto")`,
-  inspect individual score changes and refit when necessary.
-
-- **Weak scatter.** If external knowledge places 95% of the prior mass below
-  0.2 response units, try `prior = af.calibrate_scatter(0.2, family="exponential")`
-  and pass `**prior` to `af.fit`. Inspect `af.scatter_prior_mass(0.02, **prior)`.
-  Compare [prior families](docs/scatter-priors.md) and posterior upper limits.
-- **Narrow nonlinear peaks.** For a single noisy predictor with symmetric
-  errors and unrestricted support, add [`integration="adaptive"`](docs/adaptive.md).
-  For several noisy predictors try `checked = result.refine_integration()`
-  on training data. Inspect the [accuracy checks](docs/method.md#refitting-on-doubled-grids).
-- **Competing solutions.** Try `result.sample_posterior(sampler="multimodal")`
-  after MAP. Supply plausible alternatives with `mode_starts` and inspect
-  [chain occupancy and switches](docs/sampling.md) before using intervals.
-
-| Result | Python |
-|---|---|
-| Convergence and warnings | `result.converged`, `result.diagnostics["warnings"]` |
-| Integration accuracy at the fitted parameters | `result.check_integration(samples=2048, seeds=(41, 73))` |
-| Coefficients and errors | `result.coefficients`, `result.parameter_errors` |
-| Intrinsic scatter and its error | `result.intrinsic_scatter`, `result.scatter_error` |
-| Standard errors and covariance | `result.standard_errors`, `result.covariance` |
-| Estimated true predictors | `result.latent_means`, `result.latent_sd` |
-| Predicted mean response | `result.predictions["true_mean"]` |
-| Fitted equation in [LaTeX](docs/api.md#latex-equations) | `result.latex()`, `result.latex(error=True)` |
-| Fit statistics | `result.stats` |
-
-The [notebook](examples/getting_started.ipynb) plots the predicted mean against `data["y_true"]`, the simulated response before measurement noise. AstraFit ignores that column during fitting.
-
-For predictions at new inputs, supply their measurement errors.
-
-```python
-new = {"x_1": [1], "x_2": [0.5], "x_3": [0.4]}
-forecast = result.predict(new, errors={"x_2": 0.07, "x_3": (0.05, 0.10)})
-print(forecast[["true_mean", "measured_mean", "measured_sd"]])
+```text
+AstraFit MAP | y = 1.61795177496244*x_3 + (0.962304952368836*x_1 + 1.50158254295056)*exp(-0.842388125782254*x_2**2)
+240 observations  |  converged = True
+Parameter                         MAP    Local SE ML (AIC/BIC)
+a                             1.50158   0.0343055     1.50046
+b                            0.962305   0.0354486    0.962497
+c                            0.842388   0.0366079    0.843722
+d                             1.61795   0.0485919      1.6199
+intrinsic_scatter            0.109722   0.0149945    0.106947
+RMSE = 0.193359   Mean negative log likelihood = -0.23363
+AIC (ML) = -102.033   BIC (ML) = -84.6295   Log evidence (Laplace) = 30.5605
+Warning: The predictor population does not condition on exact covariates x_1. If they inform noisy predictors, compare population='joint' or a calibrated joint mixture.
 ```
 
-## Rate Models
+The **`x_1` warning** asks whether the **true values** of `x_2` and `x_3` have different distributions at the two settings of `x_1`. The [simulation](examples/generate_data.py) assigns `x_1` independently, so the default assumption of a common distribution holds here.
 
-Compare the exponential relation with a quadratic alternative. Three-fold cross-validation tests both equations on the same held-out rows.
+Print the fitted equation as LaTeX with local standard errors on the coefficients. The rendered output follows.
+
+```python
+print(result.latex(error=True))
+```
+
+$$
+\begin{aligned}
+y &= \left(1.61795 \pm 0.0485919\right) x_{3} \\
+  &\quad + \left(\left(1.50158 \pm 0.0343055\right) + \left(0.962305 \pm 0.0354486\right) x_{1}\right) e^{- \left(0.842388 \pm 0.0366079\right) x_{2}^{2}}
+\end{aligned}
+$$
+
+The simulation used the following **true mean equation**.
+
+$$
+\mu_y = 1.6 x_3 + (1.5 + x_1)e^{-0.8 x_2^2}.
+$$
+
+The estimated intrinsic scatter is **0.110 ± 0.015** (local standard error). The simulation used **0.120**.
+
+| Fit result | Python |
+| --- | --- |
+| Coefficients and standard errors | `result.coefficients`, `result.parameter_errors` |
+| Intrinsic scatter and standard error | `result.intrinsic_scatter`, `result.scatter_error` |
+| Covariance matrix | `result.covariance` |
+| Predicted mean of the true response | `result.predictions["true_mean"]` |
+| Estimated true predictors and uncertainties | `result.latent_means`, `result.latent_sd` |
+| Fit statistics | `result.stats` |
+| Convergence and warnings | `result.converged`, `result.diagnostics["warnings"]` |
+
+[Explore all fit results in the notebook](examples/getting_started.ipynb)
+
+## Comparing equations
+
+Compare the exponential and quadratic models using three-fold cross-validation.
 
 ```python
 models = af.EquationLibrary({
-    "exponential": equation,
+    "exponential": "(a + b*x_1) * exp(-c*x_2**2) + d*x_3",
     "quadratic": "a + b*x_1 - c*x_2**2 + d*x_3",
 })
 fits = models.fit(
@@ -241,97 +166,61 @@ fits = models.fit(
     constraints={"x_3": (0, 1)},
     bounds={"c": (0, None)},
     integration="quadrature",
+    cv=3,
 )
-fits.cross_validate(folds=3)
-print(fits.failures, fits.cv_failures)
-table = fits.rank("cv_rmse")
-print(table[["id", "cv_rmse", "cv_nll", "bic", "integration_method", "warnings"]])
-print(table.attrs["omitted"])
+ranking = fits.rank("cv_rmse")
+print(fits.failures, fits.cv_failures, ranking.attrs["omitted"])
+print(ranking[["id", "cv_rmse", "cv_nll"]].round(3))
 ```
 
-| Equation | Held-out RMSE | Held-out mean NLL | BIC |
-|---|---:|---:|---:|
-| Exponential | 0.196 | −0.210 | −84.630 |
-| Quadratic | 0.444 | 0.591 | 290.526 |
-
-The exponential model has the lower root mean squared error (RMSE) on held-out rows, **0.196 versus 0.444**. Mean negative log likelihood (NLL) also uses held-out rows. The Bayesian information criterion (BIC) uses the full sample. Lower values are better for all three.
-
-When importing symbolic searches, check whether the search learned
-exponents on the same data. For positive bases, use
-`af.EquationLibrary.from_pysr(source, refit_exponents=True)` to refit
-fractional literal powers jointly. See the [search and comparison guide](docs/comparison.md#check-templates-and-score-direction)
-for integer powers, support and validation inside training folds.
-
-Use a [custom score](docs/api.md#search-archives-ranking-and-validation) to penalize complexity, or inspect the Pareto front to see which models offer the best scores at different complexities.
-
-```python
-fits.rank(lambda r: r.stats["cv_nll"] + 0.01 * r.complexity)
-fits.pareto_front("bic")
+```text
+{} {} {}
+            id  cv_rmse  cv_nll
+0  exponential    0.196  -0.210
+1    quadratic    0.444   0.591
 ```
 
-## Resources
+The empty dictionaries show that no fits or folds failed and no models were omitted. The exponential has lower held-out root mean squared error (`cv_rmse`) and mean negative log likelihood (`cv_nll`).
 
-- [Example notebook](examples/getting_started.ipynb) · [Synthetic data](examples/synthetic_data.csv) · [Generation script](examples/generate_data.py)
-- [API guide](docs/api.md) covers inputs, priors, fixed coefficients, linear constraints, predictions and ranking criteria.
-- [Statistical method](docs/method.md) explains the likelihood, numerical integration, uncertainty estimates and limitations.
-- [Quickstart](examples/quickstart.py) and [PySR workflow](examples/search.py) are runnable scripts.
-- [Offline fit builder](website/README.md) generates Python for your equation, exclusions and Boolean rules.
-- [Physical domains](docs/domains.md#physical-support-for-true-predictors) covers linear constraints, gaps, custom functions and numerical checks.
+Use [`af.EquationLibrary.from_pysr()`](examples/search.py) to refit candidates from [PySR](https://github.com/astroautomata/PySR).
 
-<details>
-<summary>More guides and benchmark results</summary>
+## AI agent skill
 
-- [Uncertainty intervals](docs/sampling.md) explains bootstrap refits and posterior prediction. The default sampler updates free intrinsic scatter after each joint proposal. Inspect R-hat and both effective sample sizes before using intervals.
-- [Observational data](docs/observation.md) covers upper and lower limits, robust scatter and Gaussian mixtures.
-- [Comparing equations](docs/comparison.md) covers parallel fits, checkpoints, nested validation and selection stability. [Equation domains](docs/domains.md) explains when simplification is safe.
-- [Benchmark results for 1.4.2](benchmarks/README.md) · [Simulation design](docs/validation.md) · [Interval coverage](docs/extended.md) · [Scatter priors](docs/scatter-priors.md) · [Release notes](CHANGELOG.md)
-
-</details>
-
-<details>
-<summary>Import equations from PySR</summary>
-
-`af.EquationLibrary.from_pysr(search)` accepts a PySR estimator, DataFrame, CSV or compressed CSV. Importing a saved table requires no Julia installation. Run `validate_templates(data)` on the imported library to check that simplified equations reproduce the original predictions.
-
-</details>
-
-<details>
-<summary>Assumptions and limitations</summary>
-
-- Missing indexed predictors such as `x3` and `x_3` raise an error. To check custom names, declare the coefficients with `parameters=["a", "b", "c", "d"]` and set `strict_names=True`.
-- AstraFit fits one continuous response. The default maximum a posteriori
-  (MAP) fit uses priors. Choose scales appropriate to your units.
-- The default predictor population is Gaussian before truncation. Measurement errors
-  are independent across rows. Asymmetric errors use a split-normal likelihood.
-  Correlated measurements must both have symmetric errors.
-- Local standard errors come from the inverse Hessian and can be unavailable
-  at a boundary or when curvature is singular.
-- Plug-in predictive standard deviations include predictor uncertainty, intrinsic
-  scatter and supplied response noise. They exclude parameter and model
-  selection uncertainty.
-- For models using different predictors, use conditional scores or held-out
-  predictions. Cross-validation here tests fixed equations. To assess discovery,
-  use `nested_validate` with a training-only discovery callback or reserve a test set.
-
-</details>
-
-<details>
-<summary>Run the tests and examples</summary>
+The [AstraFit skill](skills/astrafit/SKILL.md) helps coding agents interpret error bars, apply constraints, review fit warnings and compare equations. Share the file with your agent or install it from the repository root with the [Skills CLI](https://github.com/vercel-labs/skills#quick-start).
 
 ```sh
-python -m pip install -e ".[plot,test]"
-python -m pytest -q
-python examples/quickstart.py
-python examples/search.py
-python examples/physical_domain.py
+npx skills add ./skills/astrafit
 ```
 
-</details>
+## Scientific validation
+
+The full scientific benchmark is under development. The [benchmark guide](benchmarks/README.md) describes the available simulations, reference calculations and results for AstraFit 1.4.2.
 
 ## Citation
 
-If you use AstraFit in research, please cite the version you used. GitHub’s **Cite this repository** button uses the metadata in [CITATION.cff](CITATION.cff).
+If you use AstraFit in research, please cite the software version you used. Select **Cite this repository** on GitHub or use the metadata in [CITATION.cff](CITATION.cff).
 
-AstraFit is available under the [MIT license](LICENSE).
+## Contributors and acknowledgments
 
-[Back to contents](#contents)
+Thank you to the people who have contributed to AstraFit.
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <a href="https://github.com/ZehaoJin"><img src="https://avatars.githubusercontent.com/u/50961376?v=4&amp;s=160" width="80" alt="Zehao Jin"><br><strong>Zehao Jin</strong></a>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://github.com/malidib"><img src="https://avatars.githubusercontent.com/u/17297357?v=4&amp;s=160" width="80" alt="Mohammad Ali-Dib"><br><strong>Mohammad Ali-Dib</strong></a>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://github.com/bendavis007"><img src="https://avatars.githubusercontent.com/u/13243216?v=4&amp;s=160" width="80" alt="Benjamin Davis"><br><strong>Benjamin Davis</strong></a>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://github.com/danlegend5"><img src="https://avatars.githubusercontent.com/u/17762799?v=4&amp;s=160" width="80" alt="Daniel Bramich"><br><strong>Daniel Bramich</strong></a>
+    </td>
+  </tr>
+</table>
+
+We welcome new examples, documentation improvements and reproducible reports. For a fitting question, share a small synthetic dataset, your equation and the relevant diagnostics. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
+
+[MIT license](LICENSE) · [Release notes](CHANGELOG.md) · [Back to top](#top)

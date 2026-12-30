@@ -233,7 +233,7 @@ def build_inside(slug):
     return str(doc)
 
 
-sources = {"README.md": "guide", "benchmarks/README.md": "benchmarks"}
+sources = {"GUIDE.md": "guide", "benchmarks/README.md": "benchmarks"}
 for path in sorted((lib / "docs").glob("*.md")):
     sources[path.relative_to(lib).as_posix()] = path.stem
 if (lib / "CHANGELOG.md").is_file():

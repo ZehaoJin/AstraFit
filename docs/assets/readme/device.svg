@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="22" viewBox="0 0 144 22" role="img" aria-labelledby="title description"><title id="title">PyTorch CPU · CUDA</title><desc id="description">PyTorch CPU · CUDA</desc>
+<g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
+<rect x="0.00" y="0.00" width="144.00" height="22.00" rx="4" fill="#354051" />
+<rect x="60.00" y="0.00" width="84.00" height="22.00" rx="4" fill="#086E76" />
+<rect x="60.00" y="0.00" width="6.00" height="22.00" rx="0" fill="#086E76" />
+<text x="30.00" y="15.00" font-size="12" font-weight="500" fill="#FFFFFF" text-anchor="middle" >PyTorch</text>
+<text x="102.00" y="15.00" font-size="12" font-weight="600" fill="#FFFFFF" text-anchor="middle" >CPU · CUDA</text>
+</g></svg>

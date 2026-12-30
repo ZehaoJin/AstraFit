@@ -146,7 +146,7 @@ python website/build_docs.py
 python website/check_docs.py
 ```
 
-Edit the builder markup in `website/builder.html`. Edit behavior, expression formatting, search and styles in `website/static/`. The build writes `website/dist/` using the root README, all `docs/*.md` pages and the changelog when present. It regenerates the search index, rewrites local links and includes examples, citation metadata, the license, and linked benchmark and test files. The builder uses native MathML and the pages can be opened directly from disk.
+Edit the builder markup in `website/builder.html`. Edit behavior, expression formatting, search and styles in `website/static/`. The build writes `website/dist/` using the [user guide](../GUIDE.md), all `docs/*.md` pages, the benchmark guide and the changelog when present. It regenerates the search index, rewrites local links and includes examples, citation metadata, the license, and linked benchmark and test files. The builder uses native MathML and the pages can be opened directly from disk.
 
 Edit the chapter order, topic text and links in [learn.html](learn.html). Keep topic IDs stable for bookmarks. Each topic names its experiment with `data-lab`, its walkthrough step with `data-trace` and its automatic decision with `data-rule`. Assign each guide setting to just one topic through `data-fields`. The build groups the technical paragraphs under **AstraFit implementation** and indexes each topic for search.
 

@@ -17,5 +17,5 @@ uncertainty in predictors and responses.
 - Generate Python with the offline Fit Builder, try the synthetic notebook
   and compare CPU and CUDA fits with the included benchmark scripts.
 
-See the [user guide](README.md), [API reference](docs/api.md) and
+See the [user guide](GUIDE.md), [API reference](docs/api.md) and
 [benchmark designs](benchmarks/README.md).
