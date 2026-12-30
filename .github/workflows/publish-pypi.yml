@@ -1,0 +1,50 @@
+name: Publish AstraFit to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Confirm the verified version to publish (1.4.2)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: publish-pypi
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'ZehaoJin/AstraFit' && github.ref == 'refs/heads/main' && inputs.version == '1.4.2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/astrafit/1.4.2/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Verify the distribution tag and retrieve the two tested archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          commit=$(gh api "$repo/commits/pypi-1.4.2" --jq .sha)
+          test "$commit" = e45791a7f8b378d4ccd3636fc3f4ca0d4fa58fb0
+          # Stage the verified release files as immutable Git blobs. Do not rebuild them.
+          mkdir dist
+          cd dist
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "$repo/git/blobs/cbef61fe612b5989f6d5cb1dca34019c0a4af95d" > astrafit-1.4.2-py3-none-any.whl
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "$repo/git/blobs/1aeb6f3089d1129938239c2f551aeaf14768a0c1" > astrafit-1.4.2.tar.gz
+          sha256sum --check --strict - <<'SUMS'
+          eb5b3ec85807933f561406984a66a275329fe585d1e4497dd3b10f3c1678309e  astrafit-1.4.2-py3-none-any.whl
+          b7a8a8ea0f55a68798bd9596875764a5b17168bc7d2f8d96837d6f5a310a4563  astrafit-1.4.2.tar.gz
+          SUMS
+      - name: Publish verified distributions with PyPI Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
