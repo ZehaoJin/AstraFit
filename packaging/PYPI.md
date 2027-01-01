@@ -4,11 +4,11 @@
 </p>
 
 <p align="center">
-  <strong>Linear and nonlinear regression with multiple predictors, measurement errors and intrinsic scatter</strong>
+  <strong>Linear and nonlinear regression in Python with multiple predictors, measurement errors and intrinsic scatter</strong>
 </p>
 
 <p align="center">
-  <a href="https://zehaojin.github.io/AstraFit/flow.html"><strong>Documentation&nbsp;website</strong></a> ·
+  <a href="https://zehaojin.github.io/AstraFit/"><strong>Documentation&nbsp;website</strong></a> ·
   <a href="#quick-start">Quick&nbsp;start</a> ·
   <a href="https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/examples/getting_started.ipynb">Notebook</a> ·
   <a href="https://zehaojin.github.io/AstraFit/method.html">Method</a> ·
@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <a href="https://zehaojin.github.io/AstraFit/index.html"><strong>Open Fit Builder →</strong></a><br>
+  <a href="https://zehaojin.github.io/AstraFit/builder.html"><strong>Open Fit Builder →</strong></a><br>
   Enter your equation and CSV columns to generate a Python script you can run locally.
 </p>
 
@@ -48,7 +48,7 @@ See the [installation guide](https://zehaojin.github.io/AstraFit/guide.html#inst
 ## Why AstraFit?
 
 - Fit **linear and nonlinear equations** with one or more predictors (𝑥) and one continuous response (𝑦).
-- Model **measurement errors** in the predictors and response, including asymmetric error bars.
+- Use **errors-in-variables regression** to model symmetric or asymmetric error bars on both predictors and response.
 - Estimate **coefficients and intrinsic scatter** with their standard errors.
 - Set **physical limits** on true predictor values and bounds or priors on coefficients.
 - **Compare models** using cross-validation, AIC or BIC.
@@ -184,7 +184,7 @@ Use [`af.EquationLibrary.from_pysr()`](https://github.com/ZehaoJin/AstraFit/blob
 
 ## AI agent skill
 
-The [AstraFit skill](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/skills/astrafit/SKILL.md) helps coding agents interpret error bars, apply constraints, review fit warnings and compare equations. Share the file with your agent or install it with the [Skills CLI](https://github.com/vercel-labs/skills#quick-start).
+The [AstraFit skill](https://zehaojin.github.io/AstraFit/for-agents/SKILL.md) helps coding agents interpret error bars, apply constraints, review fit warnings and compare equations. Share the [agent guide](https://zehaojin.github.io/AstraFit/for-agents/) with your agent or install the skill separately with the [Skills CLI](https://github.com/vercel-labs/skills#quick-start).
 
 ```sh
 npx skills add ZehaoJin/AstraFit --skill astrafit

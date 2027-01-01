@@ -26,6 +26,7 @@ PAGES = {
     "docs/method.md": "method.html", "docs/api.md": "api.html",
     "benchmarks/README.md": "benchmarks.html", "CHANGELOG.md": "changelog.html",
     "examples/synthetic_data.csv": "examples/synthetic_data.csv",
+    "skills/astrafit/SKILL.md": "for-agents/SKILL.md",
 }
 INLINE = {
     "$(x)$": "(𝑥)", "$(y)$": "(𝑦)", "$(a, b, c, d)$": "(𝑎, 𝑏, 𝑐, 𝑑)",
@@ -121,8 +122,6 @@ def description(source, images):
     md, n = re.subn(r'<picture>\s*<source [^>]*>\s*(<img [^>]+>)\s*</picture>', r'\1', md)
     if n != 1:
         raise ValueError("Review the README header and video markup")
-    replace('install it from the repository root with the', 'install it with the')
-    replace('npx skills add ./skills/astrafit', 'npx skills add ZehaoJin/AstraFit --skill astrafit')
     banner = ('<p align="center">\n  <a href="' + SITE + 'guide.html#walkthrough">\n'
               '    <img src="docs/assets/readme/watch.svg" width="800" '
               'alt="Play the 40-second AstraFit walkthrough on the documentation website">\n'

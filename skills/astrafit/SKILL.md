@@ -1,11 +1,36 @@
 ---
 name: astrafit
-description: Use when a user wants to fit or compare equations with AstraFit, model measurement errors and intrinsic scatter, inspect an AstraFit fit warning, or refit PySR candidates with AstraFit.
+description: Fit linear or nonlinear equations with uncertainty in both predictors and response, estimate intrinsic scatter, or compare models in Python. Use for errors-in-variables regression, physical limits, AstraFit diagnostics and refitting PySR equations.
 ---
 
 # Working with AstraFit
 
-Start from the scientific question. Distinguish estimating a physical coefficient, predicting a future measurement and evaluating a search procedure. Each needs different checks.
+Use AstraFit for one continuous response and one or more predictors. For classification, a joint model of multiple responses or discovering formulas from scratch, choose a tool designed for that task. AstraFit can refit equations discovered by another tool.
+
+First establish whether the goal is estimating a physical coefficient, predicting a future measurement or evaluating a search procedure. Each needs different checks.
+
+## Check an installation
+
+Use Python 3.10 or newer. For a new environment, run `python -m pip install astrafit`. This CPU check generates 120 observations locally. The true slope is 2 and the intrinsic scatter is 0.3. The two instruments add independent measurement errors.
+
+```python
+import numpy as np
+import astrafit as af
+
+rng = np.random.default_rng(42)
+x = rng.normal(size=120)
+y = 1 + 2*x + rng.normal(0, 0.3, len(x))
+data = {
+    "x": x + rng.normal(0, 0.15, len(x)),
+    "y": y + rng.normal(0, 0.10, len(x)),
+}
+fit = af.fit("a + b*x", data, errors={"x": 0.15, "y": 0.10},
+             parameters=["a", "b"], strict_names=True)
+print(fit.converged, fit.diagnostics["warnings"])
+print(round(fit.coefficients["b"], 3), round(fit.intrinsic_scatter, 3))
+```
+
+With AstraFit 1.4.2, expect convergence, an empty list of fit warnings, a slope near 1.999 and intrinsic scatter near 0.328. Small numerical differences are possible. Use this to check the installation. Coverage and bias require repeated simulations.
 
 ## Translate the table
 
@@ -38,4 +63,6 @@ Use the same rows and folds for competing fixed equations. Inspect `fits.failure
 
 For a PySR archive use `af.EquationLibrary.from_pysr(archive)`, inspect `library.lineage` and call `library.validate_templates(data)` before refitting. Verify any learned exponents and their domains. If evaluating discovery, rerun the search within each training fold or use an untouched test set.
 
-When the AstraFit checkout is available, see `docs/api.md` for exact signatures, `docs/method.md` for inference assumptions, `docs/comparison.md` for selection and `examples/search.py` for an archive example. Check the installed version when using a different release.
+## References
+
+Check `af.__version__` before applying version-specific guidance. Consult the [API in Markdown](https://zehaojin.github.io/AstraFit/for-agents/api.md), [statistical method](https://zehaojin.github.io/AstraFit/method.html), [model comparison guide](https://zehaojin.github.io/AstraFit/comparison.html) and [archive example](https://zehaojin.github.io/AstraFit/examples/search.py). In a checkout, use `docs/api.md`, `docs/method.md`, `docs/comparison.md` and `examples/search.py`.

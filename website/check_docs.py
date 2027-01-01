@@ -8,19 +8,23 @@ from math import isfinite
 import os
 import re
 import subprocess
+from xml.etree import ElementTree as ET
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from bs4 import BeautifulSoup
 
 from catalog import fit_defaults
+from agent_docs import SITE
+from discovery import AGENT_SLUG, canonical
 
 
 root = Path(__file__).resolve().parent
 dist = root / "dist"
 lib = root.parent
 pages = {
-    p.name: BeautifulSoup(p.read_text(encoding="utf8"), "html.parser") for p in dist.glob("*.html")
+    p.relative_to(dist).as_posix(): BeautifulSoup(p.read_text(encoding="utf8"), "html.parser")
+    for p in dist.rglob("*.html")
 }
 node = os.environ.get("NODE", "node")
 sources = {"guide": lib / "GUIDE.md", "benchmarks": lib / "benchmarks/README.md",
@@ -28,7 +32,8 @@ sources = {"guide": lib / "GUIDE.md", "benchmarks": lib / "benchmarks/README.md"
 if (lib / "CHANGELOG.md").exists():
     sources["changelog"] = lib / "CHANGELOG.md"
 inside = {"flow.html", "options.html", "decisions.html"}
-assert set(pages) == {slug + ".html" for slug in sources} | {"index.html", "builder.html"} | inside
+agent_page = AGENT_SLUG + ".html"
+assert set(pages) == {slug + ".html" for slug in sources} | {"index.html", "builder.html", agent_page} | inside
 index = json.loads(
     (dist / "search-index.js")
     .read_text(encoding="utf8")
@@ -82,6 +87,29 @@ def check_notebook(page):
 assert len({s["url"] for s in index}) == len(index)
 assert {s["url"].split("#")[0] for s in index} == set(pages)
 home = pages["index.html"]
+published = [el.text for el in ET.parse(dist / "sitemap.xml").findall(".//{*}loc")]
+assert len(set(published)) == len(pages) == len(published)
+assert SITE in published and SITE + "for-agents/" in published
+assert all("#" not in u and not u.endswith("index.html") for u in published)
+assert len({doc.title.text for doc in pages.values()}) == len(pages)
+assert len({doc.head.find("meta", attrs={"name":"description"})["content"] for doc in pages.values()}) == len(pages)
+assert home.select_one('a[href="for-agents/index.html"]')
+assert home.select_one('meta[name="msvalidate.01"][content]')
+graph = json.loads(home.select_one('script[type="application/ld+json"]').string)["@graph"]
+assert {obj["@type"] for obj in graph} == {"SoftwareApplication", "SoftwareSourceCode"}
+agent_files = dist / "for-agents"
+manifest = json.loads((agent_files / "capabilities.json").read_text(encoding="utf8"))
+assert manifest["name"] == "astrafit" and manifest["version"] == graph[0]["softwareVersion"]
+assert (agent_files / "SKILL.md").read_text(encoding="utf8") == (lib / "skills/astrafit/SKILL.md").read_text(encoding="utf8")
+for asset in [dist / "llms.txt", agent_files / "SKILL.md", agent_files / "api.md",
+              agent_files / "llms-full.txt", agent_files / "capabilities.json"]:
+    data = asset.read_text(encoding="utf8")
+    assert data.strip() and "file:///" not in data
+    for path in re.findall(re.escape(SITE) + r"""[^\s"<>)']*""", data):
+        target = path.removeprefix(SITE)
+        if not target or target.endswith("/"):
+            target += "index.html"
+        check_target("", target)
 assert home.select_one("body.home#top #examples")
 assert home.select_one('head script[defer][src="home.js"]')
 assert "{{measurement}}" not in str(home) and "{{version}}" not in str(home)
@@ -112,22 +140,29 @@ assert all(
 for s in index:
     check_target("", s["url"])
 for page, doc in pages.items():
-    css = [link["href"] for link in doc.select('link[rel="stylesheet"]')]
+    url = canonical(page.removesuffix(".html"))
+    assert doc.select_one('link[rel="canonical"]')["href"] == url and url in published, page
+    assert doc.select_one('meta[property="og:url"]')["content"] == url
+    assert doc.select_one('meta[property="og:title"]')["content"] == doc.title.text
+    assert doc.select_one('meta[property="og:image"]')["content"] == SITE + "social.png"
+    assert (dist / "social.png").is_file()
+    prefix = "../" if page == agent_page else ""
+    css = [link["href"].removeprefix(prefix) for link in doc.select('link[rel="stylesheet"]')]
     section = "chapters.css" if page in inside else {
         "index.html": "home.css", "builder.html": "builder.css",
     }.get(page)
     ending = ["theme.css", section] if section else ["theme.css"]
     assert css[0] == "style.css" and css[-len(ending):] == ending, page
     assert bool(doc.select_one("head script#legacy-builder")) == (page == "index.html"), page
-    assert doc.select_one('nav a.brand[href="index.html#top"]') and doc.select_one('nav a.build[href="builder.html"]')
+    assert doc.select_one("nav a.brand")["href"] == prefix + "index.html#top"
+    assert doc.select_one("nav a.build")["href"] == prefix + "builder.html"
     assert not doc.select('a[href="index.html"]'), f"Use an explicit homepage anchor on {page}"
     assert doc.select_one("nav .search-open") and doc.select_one("#search-dialog")
-    assert doc.select_one('nav a[href="flow.html"]')
-    tabs = [a["href"] for a in doc.select("nav .tabs a")]
+    tabs = [a["href"].removeprefix(prefix) for a in doc.select("nav .tabs a")]
     assert {"index.html#top", "guide.html", "flow.html", "method.html", "api.html"} <= set(tabs)
     active = [a["href"] for a in doc.select('nav a[aria-current="page"]')]
     current = "flow.html" if page in inside else "index.html#top" if page == "index.html" else page
-    if doc.select_one("main.docs"):
+    if doc.select_one("main.docs:not(.agent-guide)"):
         chapter = doc.select_one('.book a[aria-current="page"]')
         assert chapter and chapter["href"] == page, page
         assert {a["href"] for a in doc.select(".outline a")} == {
@@ -362,6 +397,11 @@ for errors, result in zip(misses, trace["comparison"]):
 print(f"{len(measurements)} measurement scenarios, 3 baseline covariances and 2 held-out comparisons verified")
 samples = [el.get_text() for el in flow.select("article .snippet pre code")]
 assert len(samples) == len(flow.select("article .copy-snippet"))
+assert len(pages[agent_page].select("article .copy-snippet")) == 3
+for item in pages[agent_page].select("article .snippet pre"):
+    if "python" in item.get("class", []):
+        ast.parse(item.code.get_text())
+    samples.append(item.code.get_text())
 for snippet in flow.select("section > .snippet, section > div > .snippet, section > details:not(.implementation) .snippet"):
     ast.parse(snippet.code.get_text())
 print(f"{len(steps)} walkthrough steps, {len(observations)} observations and {len(flow.select('.implementation details'))} source listings verified")
@@ -461,6 +501,7 @@ for(const section of index){
 }
 for (const [query,target] of [
     ['homepage','index.html#top'],
+    ['AI agents','for-agents/index.html#for-agents'],
     ['first fit','index.html#examples'],
     ['intrinsic scatter','guide.html#get-fitting-results'],
     ['af.from_arrays', 'api.html#inputs'],

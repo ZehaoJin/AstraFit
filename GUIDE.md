@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-Use AstraFit to estimate coefficients and intrinsic scatter for one continuous response and one or more predictors. This guide follows a nonlinear fit from a CSV file to predictions for a new observation.
+AstraFit is a Python package for errors-in-variables regression. Fit one continuous response to one or more predictors, accounting for measurement errors and intrinsic scatter. This guide follows a nonlinear fit from a CSV file to predictions for a new observation.
 
 [Watch the walkthrough (MP4, 40 seconds)](docs/assets/astrafit-walkthrough.mp4) · [Try the notebook](examples/getting_started.ipynb) · [Download the CSV](examples/synthetic_data.csv)
 
@@ -50,8 +50,12 @@ print(result.summary())
 
 Look for `converged = True`, an estimate of about **0.962** for $b$ and **0.110** for the intrinsic scatter. The [warning about `x_1`](#when-one-predictor-is-exact) asks you to check how the data were collected.
 
-- **Using your own CSV?** Choose the [equation](#specify-equations), then match the [measurement columns](#load-data).
-- **Already have a fit?** Inspect the [estimates and warnings](#get-fitting-results) or [compare equations](#rate-models).
+### Choose a fit for your data
+
+- **Errors in both predictors and response?** Supply [measurement columns](#load-data) for each variable. Use separate lower and upper widths for asymmetric error bars.
+- **Physical limits on a predictor?** [Constrain its true value](#restrict-true-predictors) even when a measurement falls outside the allowed range.
+- **Scatter beyond the measurement errors?** Inspect the [intrinsic scatter estimate and its uncertainty](#get-fitting-results). For weak scatter, check [prior sensitivity](docs/scatter-priors.md).
+- **Candidate equations from PySR?** Import them with `af.EquationLibrary.from_pysr(source)`, then [compare their predictions](#rate-models).
 
 ## Specify equations
 
@@ -340,6 +344,7 @@ fits.pareto_front("bic")
 
 - [Example notebook](examples/getting_started.ipynb) · [Synthetic data](examples/synthetic_data.csv) · [Generation script](examples/generate_data.py)
 - [API guide](docs/api.md) covers inputs, priors, fixed coefficients, linear constraints, predictions and ranking criteria.
+- [AI agent guide](https://zehaojin.github.io/AstraFit/for-agents/) includes the AstraFit skill, Markdown API reference and a runnable example.
 - [Statistical method](docs/method.md) explains the likelihood, numerical integration, uncertainty estimates and limitations.
 - [Quickstart](examples/quickstart.py) and [PySR workflow](examples/search.py) are runnable scripts.
 - [Offline fit builder](website/README.md) generates Python for your equation, exclusions and Boolean rules.

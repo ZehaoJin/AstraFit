@@ -4,6 +4,12 @@ The interactive guide and Fit Builder run offline. If you have an offline site a
 
 When the source includes the walkthrough MP4, select **Watch the fit** on the homepage or **Watch the walkthrough** in the user guide to play it offline.
 
+## Search and AI agents
+
+Open [AstraFit for agents](https://zehaojin.github.io/AstraFit/for-agents/) or `for-agents/index.html` in the offline archive. The project’s [plain-text index](https://zehaojin.github.io/AstraFit/llms.txt) links to the API, the skill, a capabilities file and the full guide.
+
+When adding a page, include its title and description in `discovery.py`. The build uses that list for canonical URLs and `sitemap.xml`. Keep the homepage verification tag in place for Bing Webmaster Tools. Edit `agent_docs.py`, the [skill](../skills/astrafit/SKILL.md) and the source chapters to update the agent resources. Build and check the site before deployment.
+
 ## Interactive guide
 
 The guide uses 2,280 synthetic measurement settings recorded with AstraFit 1.4.2. These examples illustrate how assumptions change a fit. The two noisy-x reference fits include weak-scatter cautions. Each topic links a figure to the mathematics, a Python example and implementation details.

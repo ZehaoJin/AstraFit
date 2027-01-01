@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "astrafit"
 version = "1.4.2"
-description = "Linear and nonlinear regression with multiple predictors, measurement errors and intrinsic scatter"
+description = "Linear and nonlinear regression in Python with multiple predictors, measurement errors and intrinsic scatter"
 authors = [
     {name = "Zehao Jin"},
     {name = "Mohammad Ali-Dib"},
@@ -15,10 +15,13 @@ maintainers = [{name = "Zehao Jin"}]
 keywords = [
     "regression",
     "errors-in-variables",
+    "measurement errors",
     "intrinsic scatter",
     "nonlinear regression",
+    "physical constraints",
     "Bayesian inference",
     "model comparison",
+    "PySR",
     "astronomy",
 ]
 classifiers = [
@@ -41,9 +44,10 @@ docs = ["beautifulsoup4>=4.12"]
 notebook = ["matplotlib>=3.7", "jupyterlab>=4"]
 
 [project.urls]
-Homepage = "https://zehaojin.github.io/AstraFit/flow.html"
+Homepage = "https://zehaojin.github.io/AstraFit/"
 Documentation = "https://zehaojin.github.io/AstraFit/guide.html"
-"Fit Builder" = "https://zehaojin.github.io/AstraFit/index.html"
+"Fit Builder" = "https://zehaojin.github.io/AstraFit/builder.html"
+"AI Agent Guide" = "https://zehaojin.github.io/AstraFit/for-agents/"
 "API Reference" = "https://zehaojin.github.io/AstraFit/api.html"
 "Source Code" = "https://github.com/ZehaoJin/AstraFit"
 Issues = "https://github.com/ZehaoJin/AstraFit/issues"

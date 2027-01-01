@@ -9,15 +9,18 @@ from html import escape
 from bs4 import BeautifulSoup
 from catalog import build_catalog
 from home_data import measurement
-from reading import reading_page
+from reading import color_python, reading_page
+from agent_docs import generate_agent_docs
+from discovery import AGENT_SLUG, metadata, write_sitemap
 
 here = Path(__file__).resolve().parent
 lib = here.parent
-version = tomllib.loads((lib / "pyproject.toml").read_text(encoding="utf8"))["project"]["version"]
+project = tomllib.loads((lib / "pyproject.toml").read_text(encoding="utf8"))["project"]
+version = project["version"]
 out = here / "dist"
 out.mkdir(exist_ok=True)
 (out / "examples").mkdir(exist_ok=True)
-for name in ["style.css", "theme.css", "home.css", "home.js", "builder.css", "builder-ui.js", "chapters.css",
+for name in ["style.css", "theme.css", "home.css", "home.js", "builder.css", "builder-ui.js", "chapters.css", "social.png",
              "builder.js", "formula.js", "mixture.js", "error-widths.js", "error-pairs.js", "docs.js",
              "flow.css", "flow.js", "fit-example.js", "inside.css", "options.js",
              "decisions.js", "routes.js", "learn.css", "learn.js", "settings.js", "lesson-data.js",
@@ -254,6 +257,7 @@ if (lib / "CHANGELOG.md").is_file():
 assert len(set(sources.values())) == len(sources) and not {"index", "builder", *inside}.intersection(sources.values())
 
 titles = {
+    AGENT_SLUG: "AstraFit for AI agents",
     "guide": "User guide",
     "api": "API reference",
     "method": "Statistical method",
@@ -360,12 +364,28 @@ def legacy_builder_redirect():
 </script>"""
 
 
-for source, slug in [*sources.items(), (None, "builder"), (None, "index"), *((None, slug) for slug in inside)]:
+def agent_page():
+    doc = BeautifulSoup(generate_agent_docs(lib, out), "html.parser")
+    index_page(doc.main, AGENT_SLUG, titles[AGENT_SLUG])
+    add_copy_buttons(doc)
+    color_python(doc)
+    links = "".join(f'<a href="#{h["id"]}">{escape(h.get_text())}</a>' for h in doc.select("h2"))
+    return f"""<main class="agent-guide docs">
+<aside aria-label="Agent guide sections"><div class="chapter-line">On this page</div>{links}</aside>
+<article><div class="chapter-line"><span>Agent guide</span><span>Python · AstraFit {escape(version)}</span></div>
+{doc.main.decode_contents()}</article></main>"""
+
+
+routes = [*sources.items(), (None, "builder"), (None, "index"), *((None, slug) for slug in inside),
+          (None, AGENT_SLUG)]
+for source, slug in routes:
     title = titles[slug]
     extra = ""
     redirect = ""
     body_attrs = ""
-    if slug in inside:
+    if slug == AGENT_SLUG:
+        body = agent_page()
+    elif slug in inside:
         body = build_inside(slug)
         extra = '<link rel="stylesheet" href="inside.css">'
         if slug == "flow":
@@ -470,14 +490,20 @@ for source, slug in [*sources.items(), (None, "builder"), (None, "index"), *((No
         active = "guide"
     target = "index.html#top" if active == "index" else active + ".html"
     top = header.replace(f'<a href="{target}"', f'<a aria-current="page" href="{target}"', 1)
+    prefix = "../" if slug == AGENT_SLUG else ""
+    if prefix:
+        top = re.sub(r'(href|src)="(?!https?:|#)', rf'\1="{prefix}', top)
+        extra = extra.replace('href="', f'href="{prefix}')
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{escape(title)} · AstraFit</title>{redirect}<link rel="icon" href="astrafit.svg"><link rel="stylesheet" href="style.css">
-<script defer src="search-index.js"></script><script defer src="docs.js"></script>{extra}
+{metadata(slug, project)}
+{redirect}<link rel="icon" href="{prefix}astrafit.svg"><link rel="stylesheet" href="{prefix}style.css">
+<script defer src="{prefix}search-index.js"></script><script defer src="{prefix}docs.js"></script>{extra}
 </head><body{body_attrs}>{top}{body}</body></html>"""
     (out / (slug + ".html")).write_text(page, encoding="utf8", newline="\n")
     print(slug, len(page))
 
+write_sitemap(out, [slug for _, slug in routes])
 # Guide links can recopy examples during rendering. Rewrite only after all copies.
 rewrite_notebook_links(out / "examples" / "getting_started.ipynb")
 

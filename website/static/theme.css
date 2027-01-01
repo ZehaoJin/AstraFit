@@ -103,6 +103,15 @@ main.docs {
 .docs .outline a.to-h3 { padding-left:24px;font-size:13px;color:var(--muted) }
 .docs .outline a[aria-current] { color:var(--accent);border-color:var(--accent);box-shadow:inset 2px 0 var(--accent) }
 .docs article { grid-column:2;grid-row:1;min-width:0;background:transparent;padding:0;border:0;border-radius:0;font-size:clamp(16px,1.29vw,18px);line-height:1.62 }
+main.docs.agent-guide { max-width:1060px;grid-template-columns:225px minmax(0,1fr) }
+.agent-guide aside { display:grid;gap:4px }
+.agent-guide aside .chapter-line { margin-bottom:9px }
+.agent-guide aside a { padding-left:0 }
+@media (max-width:760px) {
+  main.docs.agent-guide { display:block }
+  .agent-guide aside { display:none }
+  .agent-guide article { margin-top:26px }
+}
 .chapter-line span:first-child { color:var(--accent) }
 .chapter-line span+span { font-weight:400;text-transform:none;color:#20232c }
 .docs h1 { font-size:clamp(39px,3.95vw,60px);letter-spacing:-.052em;line-height:1.04;text-wrap:balance }

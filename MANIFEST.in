@@ -11,6 +11,8 @@ recursive-include examples *.py *.ipynb *.csv
 recursive-include tests *.py
 include website/build_docs.py website/check_docs.py website/builder.html website/check.cjs website/README.md website/fit-builder-coverage.md
 include website/flow.html website/trace_example.py
+include website/home.html website/home_data.py website/reading.py website/check_layout.cjs
+include website/agent_docs.py website/discovery.py website/static/social.png
 include website/learn.html website/record_lesson.py
 include website/options.html website/decisions.html website/catalog.py website/api_notes.py website/fit_notes.py website/probe_routes.py
 recursive-include website/static *.js *.css

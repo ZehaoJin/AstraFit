@@ -55,6 +55,21 @@ async function copySnippet(button) {
 
 function setupDocs(sections) {
   const one = selector => document.querySelector(selector);
+  // Search entries are relative to the site root, including on nested pages.
+  const root = new URL(".", one('script[src$="search-index.js"]').src);
+  const publicSite = ["https:", "http:"].includes(location.protocol);
+  function destination(path) {
+    if (publicSite) {
+      path = path.replace(/^index\.html#top$/, "./").replace(/^index\.html#/, "./#")
+                 .replace(/^for-agents\/index\.html/, "for-agents/");
+    }
+    return new URL(path, root);
+  }
+  if (publicSite) {
+    for (const a of document.querySelectorAll('a[href$="index.html#top"], a[href="for-agents/index.html"]')) {
+      a.href = destination(a.getAttribute("href").replace(/^\.\.\//, ""));
+    }
+  }
   const dialog = one("#search-dialog");
   const input = one("#search-text");
   const results = one("#search-results");
@@ -149,7 +164,7 @@ function setupDocs(sections) {
       matches.length + (matches.length === 1 ? " matching section" : " matching sections");
     for (const [i, s] of matches.entries()) {
       const link = document.createElement("a");
-      link.href = s.url;
+      link.href = destination(s.url);
       link.id = "doc-match-" + i;
       link.setAttribute("role", "option");
       link.setAttribute("aria-selected", "false");
@@ -170,8 +185,7 @@ function setupDocs(sections) {
         link.append(snippet);
       }
       // A local anchor keeps the user's equation and current fit settings intact.
-      if (link.pathname === location.pathname ||
-          (location.pathname.endsWith("/") && s.url.startsWith("index.html#"))) {
+      if (link.hash && link.pathname === location.pathname) {
         link.href = link.hash;
       }
       link.addEventListener("click", () => {
