@@ -160,6 +160,9 @@
 .flow .node:hover {background:var(--tint);border-color:var(--accent)}
 .flow .node[aria-current] {background:var(--accent);border-color:var(--accent)}
 .flow .return span,.flow .fork span {background:white;color:var(--muted)}
+/* Center the loop label in the margin between a node and the map edge. */
+.flow .return {width:calc((100% - var(--core)) / 4)}
+.flow .return span {padding-inline:0;white-space:nowrap}
 .flow .stages {border:0;border-left:1px solid var(--rule);padding-top:0;padding-right:0;overflow:visible;min-width:0}
 .flow .step-bar {border-bottom:1px solid var(--rule);padding-bottom:13px}
 .flow .stages h2 {font-size:clamp(1.58rem,2.55vw,2.45rem);letter-spacing:-.043em;margin-top:18px}
@@ -260,8 +263,9 @@
 :is(.learn,.flow,.inside) .snippet .string {color:#a33b14}
 :is(.learn,.flow,.inside) .snippet .number {color:#6539a0}
 :is(.learn,.flow,.inside) .snippet .comment {color:#495260}
-:is(.learn,.flow,.inside) .snippet pre {white-space:pre;overflow:auto}
+:is(.learn,.flow,.inside) .snippet pre {white-space:pre;overflow:auto;background:inherit;color:inherit}
 :is(.learn,.flow,.inside) .snippet pre:focus-visible {outline-offset:-3px}
 @media(max-width:520px) {
+  .flow .equation-box .math-line {font-size:clamp(1rem,5.4vw,1.25rem)}
   .learn .guide-page .topic-example pre,.learn .reproduce pre {white-space:pre-wrap;overflow-wrap:anywhere}
 }

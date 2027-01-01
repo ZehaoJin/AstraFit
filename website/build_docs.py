@@ -446,9 +446,9 @@ for source, slug in [*sources.items(), (None, "builder"), (None, "index"), *((No
         add_copy_buttons(doc)
         for tag in doc.find_all("table"):
             tag.wrap(doc.new_tag("div", attrs={"class": "table-scroll"}))
-            # Three-column reference tables read as labeled rows on phones.
+            # Narrow reference tables read as labeled rows on phones.
             headings = [th.get_text(" ", strip=True) for th in tag.select("thead th")]
-            if len(headings) == 3 and tag.tbody:
+            if len(headings) in (2, 3) and tag.tbody:
                 tag["class"] = [*tag.get("class", []), "stack-on-phone"]
                 for row in tag.tbody.find_all("tr"):
                     for cell, label in zip(row.find_all("td"), headings):

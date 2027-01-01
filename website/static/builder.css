@@ -28,6 +28,7 @@
 .settings .quick button:hover:not(:disabled), .settings .rename:hover:not(:disabled) { background: transparent }
 .expression { margin-top: 22px }
 .expression #equation {
+  flex: 1; width: 0; padding-left: 13px;
   font: .96rem/1.45 var(--mono); min-height: 43px; height: auto; max-height: 12em;
   padding-block: 9px; field-sizing: content; resize: vertical; overflow-wrap: anywhere;
 }
@@ -144,13 +145,17 @@
   .settings .quick { gap: 10px }
   .settings .quick button { font-size: 12px }
   .settings .step { font-size: 12px }
-  #formula math { font-size: 1.22rem; padding: 0 }
+  #formula math { font-size: clamp(1rem,5.4vw,1.22rem); padding: 0 }
   #formula:not(.warn) { background: white; min-height: 60px }
   .expression #equation { font-size: 13px; padding-inline: 7px }
   #tokens button { font-size: 13px; min-width: 30px }
   .grid select { font-size: 13px }
   .codebody pre { font-size: 12.5px; padding: 14px 10px }
   #copy { min-width: 104px }
+}
+
+@media (max-width: 350px) {
+  .builder .presets > label { display: none }
 }
 
 /* The guide embeds only the generated Python in its preview iframe. */

@@ -124,12 +124,11 @@
         <h2>Fit options</h2>
         <div class="options">
           <label>Estimator<select id="estimator"><option value="map">MAP</option><option value="ml">Maximum likelihood</option></select></label>
-          <label>Integration<select id="integration" aria-describedby="gridHelp"><option value="quadrature">Quadrature</option><option value="normal_grid">Normal grid · 1 noisy predictor</option><option value="adaptive">Adaptive · 1 noisy predictor</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
+          <label>Integration<select id="integration" aria-describedby="gridHelp"><option value="quadrature">Quadrature</option><option value="normal_grid">Normal grid</option><option value="adaptive">Adaptive</option><option value="tangent">Tangent</option></select><small id="forcedIntegration" hidden>Required by the physical domain or exclusions.</small></label>
           <small id="gridHelp" class="full">Adaptive and normal grids require one predictor in the population, symmetric predictor errors and no predictor cuts. A joint population counts exact inputs too.</small>
           <label id="refineLabel">Refit up to this many points (optional)<input id="refineCap" inputmode="numeric" placeholder="e.g. 8192" autocomplete="off">
             <small>Refit on doubled Sobol grids until log scores stabilize. Use a power of two at least twice the sample count. Leave blank for analytic fits or cross-validation.</small>
           </label>
-          <label>Predictor population<select id="population"><option value="full">Full covariance · noisy inputs</option><option value="joint">Joint Gaussian · include exact inputs</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed mixture · noisy inputs</option><option value="mixture_all">Fixed mixture · all inputs</option></select><small>Use a joint population if exact inputs help predict uncertain ones. Set instrument correlations under <a href="#measurement-errors">measurement errors</a>.</small></label>
           <label>Cross-validation<select id="cv">
             <option value="">Off</option><option value="3">3 folds</option><option value="5">5 folds</option><option value="10">10 folds</option>
             <option value="custom">Custom fold count</option><option value="column">Predefined folds (CSV)</option>
@@ -141,6 +140,7 @@
             <small>Use at least two fold IDs. To test predictions on new sources, give all observations of each source the same ID.</small>
           </label>
           <p id="cvError" class="option-error full" role="alert" hidden></p>
+          <label class="full">Predictor population<select id="population"><option value="full">Full covariance · noisy inputs</option><option value="joint">Joint Gaussian · include exact inputs</option><option value="diagonal">Diagonal</option><option value="mixture">Fixed mixture · noisy inputs</option><option value="mixture_all">Fixed mixture · all inputs</option></select><small>Use a joint population if exact inputs help predict uncertain ones. Set instrument correlations under <a href="#measurement-errors">measurement errors</a>.</small></label>
         </div>
         <div id="mixtureFields" class="options" hidden>
           <p class="full note">Enter calibrated values as JSON arrays in the displayed predictor order. Recheck the order after renaming variables. <a href="observation.html#calibrated-predictor-mixtures">Mixture guide</a></p>

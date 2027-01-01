@@ -117,7 +117,7 @@ body:has(.learn:not([hidden])) {background:#fff}
 #fit-caption {margin-top:8px;font-size:.91rem;line-height:1.48;color:#545e77}
 .fit-edit {background:#f1f8f7;padding:17px 19px 18px;border-radius:12px;margin:2px 0;border:1px solid #d5e9e6}
 .fit-edit h2 {font-size:1.09rem}
-.fit-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px 16px;margin:13px 0}
+.fit-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,232px),1fr));gap:12px 16px;margin:13px 0}
 .fit-fields label {display:block;min-width:0;color:#284749;font-size:.895rem;font-weight:570}
 .fit-fields :is(input:not([type=checkbox]),select) {display:block;width:100%;font-weight:400;margin-top:4px;padding-block:8px}
 .fit-fields .tick {display:flex;align-items:center;gap:8px}
