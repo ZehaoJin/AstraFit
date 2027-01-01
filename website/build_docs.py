@@ -8,6 +8,8 @@ from urllib.parse import unquote, urlsplit
 from html import escape
 from bs4 import BeautifulSoup
 from catalog import build_catalog
+from home_data import measurement
+from reading import reading_page
 
 here = Path(__file__).resolve().parent
 lib = here.parent
@@ -15,7 +17,8 @@ version = tomllib.loads((lib / "pyproject.toml").read_text(encoding="utf8"))["pr
 out = here / "dist"
 out.mkdir(exist_ok=True)
 (out / "examples").mkdir(exist_ok=True)
-for name in ["style.css", "builder.js", "formula.js", "mixture.js", "error-widths.js", "error-pairs.js", "docs.js",
+for name in ["style.css", "theme.css", "home.css", "home.js", "builder.css", "builder-ui.js", "chapters.css",
+             "builder.js", "formula.js", "mixture.js", "error-widths.js", "error-pairs.js", "docs.js",
              "flow.css", "flow.js", "fit-example.js", "inside.css", "options.js",
              "decisions.js", "routes.js", "learn.css", "learn.js", "settings.js", "lesson-data.js",
              "guide-config.js", "experiments.js", "lessons.js", "measurement.js",
@@ -36,11 +39,21 @@ for name in ["LICENSE", "CITATION.cff"]:
 shutil.copyfile(lib / "docs/assets/astrafit.svg", out / "astrafit.svg")
 pandoc = os.environ.get("PANDOC", "pandoc")
 header = """<header><nav>
-<a class="brand" href="guide.html"><img src="astrafit.svg" width="44" height="36" alt="">AstraFit <span>{{version}}</span></a>
-<div class="tabs"><a href="flow.html">Interactive guide</a><a href="index.html">Fit builder</a><a href="guide.html">Docs</a><a href="api.html">API reference</a><a href="method.html">Method</a></div>
+<a class="brand" href="index.html#top"><img src="astrafit.svg" width="44" height="36" alt="">AstraFit <span>{{version}}</span></a>
+<div class="tabs" id="sections">
+  <a href="index.html#top">Overview</a><a href="guide.html">User guide</a>
+  <a href="flow.html">Interactive guide</a><a href="method.html">Theory</a><a href="api.html">API</a>
+</div>
 <button class="search-open" type="button" aria-label="Search documentation" aria-haspopup="dialog" aria-controls="search-dialog" aria-keyshortcuts="/ Control+k Meta+k">
 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
-<span>Search docs</span><kbd>/</kbd></button>
+<span>Search</span><kbd>/</kbd></button>
+<a class="github" href="https://github.com/ZehaoJin/AstraFit" aria-label="AstraFit on GitHub">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .8a11.4 11.4 0 0 0-3.6 22.2c.6.1.8-.25.8-.55v-2.13c-3.23.7-3.9-1.34-3.9-1.34-.53-1.38-1.3-1.7-1.3-1.7-1.04-.7.08-.69.08-.69 1.17.08 1.78 1.2 1.78 1.2 1.03 1.75 2.71 1.24 3.37.95.1-.75.39-1.26.72-1.55-2.55-.29-5.24-1.28-5.24-5.7 0-1.26.45-2.29 1.19-3.1-.12-.3-.51-1.46.11-3.06 0 0 .98-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.18-1.18 3.18-1.18.63 1.6.23 2.76.11 3.06a4.5 4.5 0 0 1 1.2 3.1c0 4.44-2.7 5.4-5.27 5.68.42.36.78 1.06.78 2.15v3.13c0 .3.21.67.8.55A11.4 11.4 0 0 0 12 .8Z"/></svg>
+</a>
+<a href="builder.html" class="build">Fit Builder <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></a>
+<button class="site-menu" type="button" aria-expanded="false" aria-controls="sections" aria-label="Menu">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg>
+</button>
 </nav></header>
 <dialog id="search-dialog" aria-label="Search documentation">
   <div class="search-field">
@@ -60,7 +73,7 @@ search_index = []
 
 def index_page(doc, slug, page):
     """Keep a link per section, including standalone collapsible sections."""
-    if slug == "index":
+    if slug == "builder":
         for tag in doc.select("section[id], #measurement-errors, #physical-support, #output, details[id]"):
             heading = tag.select_one("h2, .codehead > div, summary")
             name = heading.get_text(" ", strip=True)
@@ -72,7 +85,7 @@ def index_page(doc, slug, page):
                 dict(
                     page=page,
                     title=name,
-                    url="index.html#" + tag["id"],
+                    url="builder.html#" + tag["id"],
                     text=" ".join(text.split()),
                 )
             )
@@ -238,13 +251,14 @@ for path in sorted((lib / "docs").glob("*.md")):
     sources[path.relative_to(lib).as_posix()] = path.stem
 if (lib / "CHANGELOG.md").is_file():
     sources["CHANGELOG.md"] = "changelog"
-assert len(set(sources.values())) == len(sources) and not {"index", *inside}.intersection(sources.values())
+assert len(set(sources.values())) == len(sources) and not {"index", "builder", *inside}.intersection(sources.values())
 
 titles = {
     "guide": "User guide",
     "api": "API reference",
     "method": "Statistical method",
-    "index": "Fit builder",
+    "index": "Overview",
+    "builder": "Fit builder",
     "flow": "Interactive guide",
     "options": inside["options"],
     "decisions": inside["decisions"],
@@ -265,8 +279,11 @@ def resolve_links(doc, source):
         path = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(url.path)))
         if path in sources:
             local = sources[path] + ".html"
-        elif path in ("index.html", "website/dist/index.html", "website", "website/README.md"):
+        elif path in ("builder.html", "website/dist/builder.html", "website", "website/README.md"):
+            local = "builder.html"
+        elif path in ("index.html", "website/dist/index.html"):
             local = "index.html"
+            url = url._replace(fragment=url.fragment or "top")
         elif path == "flow.html":
             local = path
         elif path == "benchmarks":
@@ -323,9 +340,31 @@ def rewrite_notebook_links(path):
     path.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
 
 
-for source, slug in [*sources.items(), (None, "index"), *((None, slug) for slug in inside)]:
+def legacy_builder_redirect():
+    """Keep the published PyPI links and saved Fit Builder configurations working."""
+    sections = [s["url"].split("#")[1] for s in search_index if s["url"].startswith("builder.html#")]
+    assert sections, "Build the Fit Builder search entries before the homepage"
+    return f"""<script id="legacy-builder">
+(() => {{
+  const sections = {json.dumps(sections)};
+  function route() {{
+    const {{protocol, pathname, search, hash}} = location;
+    const explicit = (protocol === "http:" || protocol === "https:") && pathname.endsWith("/index.html");
+    if ((explicit && !hash) || sections.includes(hash.slice(1)) || /^#(guided|preview)([?]|$)/.test(hash)) {{
+      location.replace("builder.html" + search + hash);
+    }}
+  }}
+  route();
+  window.addEventListener("hashchange", route);
+}})();
+</script>"""
+
+
+for source, slug in [*sources.items(), (None, "builder"), (None, "index"), *((None, slug) for slug in inside)]:
     title = titles[slug]
     extra = ""
+    redirect = ""
+    body_attrs = ""
     if slug in inside:
         body = build_inside(slug)
         extra = '<link rel="stylesheet" href="inside.css">'
@@ -342,16 +381,28 @@ for source, slug in [*sources.items(), (None, "index"), *((None, slug) for slug 
         elif slug == "decisions":
             extra += '<script defer src="routes.js"></script>'
         extra += f'<script defer src="{slug}.js"></script>'
-    elif slug == "index":
+    elif slug == "builder":
         body = (here / "builder.html").read_text(encoding="utf8")
         index_page(BeautifulSoup(body, "html.parser"), slug, title)
+    elif slug == "index":
+        redirect = legacy_builder_redirect()
+        body_attrs = ' class="home" id="top"'
+        body = (here / "home.html").read_text(encoding="utf8")
+        body = body.replace("{{version}}", escape(version)).replace("{{measurement}}", measurement(here))
+        if not (lib / "docs/assets/astrafit-walkthrough.mp4").is_file():
+            # Keep the remaining fragment, including MathML and code, byte for byte.
+            for tag, name in (("button", "watch"), ("dialog", "film")):
+                body = re.sub(fr'<{tag}\b[^>]*\bid="{name}"[^>]*>.*?</{tag}>', "", body, flags=re.S)
+        search_index.extend([
+            dict(page=title, title="AstraFit homepage", url="index.html#top", text="Overview and highlights"),
+            dict(page=title, title="Your first fit", url="index.html#examples", text="Python example and fit results"),
+        ])
     else:
         md = (lib / source).read_text(encoding="utf8")
         if slug == "guide":
             md = re.sub(r'^\s*<p align="center">.*?</p>\s*', "", md, flags=re.S)
             md = re.sub(r"^### Contents\s+.*?(?=^## )", "", md, flags=re.M | re.S)
-            md = ("# User guide\n\n[Open the fit builder](index.html) · "
-                  "[Start the interactive guide](flow.html)\n\n" + md)
+            md = "# User guide\n\n" + md
             md = md.replace("[Back to contents](#contents)", "")
             md = md.replace("GitHub’s **Cite this repository** button uses the metadata in", "See")
         md = md.replace(r"{\cal N}", r"\mathcal{N}")
@@ -377,11 +428,13 @@ for source, slug in [*sources.items(), (None, "index"), *((None, slug) for slug 
             link = doc.find("a", href=clip.as_posix())
             if link:
                 link["href"] = "#walkthrough"
+                link.string = "Watch the walkthrough (40 s)"
+                link.parent["class"] = "guide-files"
             if (lib / clip).is_file():
                 (out / clip).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(lib / clip, out / clip)
                 player = BeautifulSoup(
-                    '<details id="walkthrough"><summary>Watch the nonlinear fit</summary>'
+                    '<details id="walkthrough"><summary>Video walkthrough</summary>'
                     f'<video controls playsinline preload="metadata" src="{clip.as_posix()}" '
                     'aria-label="AstraFit nonlinear regression walkthrough"></video></details>',
                     "html.parser",
@@ -393,27 +446,35 @@ for source, slug in [*sources.items(), (None, "index"), *((None, slug) for slug 
         add_copy_buttons(doc)
         for tag in doc.find_all("table"):
             tag.wrap(doc.new_tag("div", attrs={"class": "table-scroll"}))
-        links = "".join(
-            f'<a href="#{h["id"]}">{escape(h.get_text())}</a>' for h in doc.select("h2[id],h3[id]")
-        )
-        topics = "".join(
-            f'<li><a href="{other}.html">{escape(titles[other])}</a></li>'
-            for other in sources.values()
-            if other not in ("guide", "api", "method", slug)
-        )
-        related = f'<h2 id="more-guides">More guides</h2><ul>{topics}</ul>' if topics else ""
-        if topics:
-            links += '<a href="#more-guides">More guides</a>'
-        body = f'<main class="docs"><aside><strong>On this page</strong>{links}</aside><article>{doc}{related}</article></main>'
+            # Three-column reference tables read as labeled rows on phones.
+            headings = [th.get_text(" ", strip=True) for th in tag.select("thead th")]
+            if len(headings) == 3 and tag.tbody:
+                tag["class"] = [*tag.get("class", []), "stack-on-phone"]
+                for row in tag.tbody.find_all("tr"):
+                    for cell, label in zip(row.find_all("td"), headings):
+                        cell["data-label"] = label
+                        value = doc.new_tag("div")
+                        for item in list(cell.contents):
+                            value.append(item.extract())
+                        cell.append(value)
+        body = reading_page(slug, doc, sources.values())
+    extra += '<link rel="stylesheet" href="theme.css">'
+    if slug == "index":
+        extra += '<link rel="stylesheet" href="home.css"><script defer src="home.js"></script>'
+    elif slug == "builder":
+        extra += '<link rel="stylesheet" href="builder.css"><script defer src="builder-ui.js"></script>'
+    elif slug in inside:
+        extra += '<link rel="stylesheet" href="chapters.css">'
     active = "flow" if slug in inside else slug
-    tab_name = {"guide": "Docs", "method": "Method"}.get(active, titles[active])
-    top = header.replace(f'href="{active}.html">{tab_name}<',
-                         f'aria-current="page" href="{active}.html">{tab_name}<')
+    if source and slug not in ("api", "method"):
+        active = "guide"
+    target = "index.html#top" if active == "index" else active + ".html"
+    top = header.replace(f'<a href="{target}"', f'<a aria-current="page" href="{target}"', 1)
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{escape(title)} · AstraFit</title><link rel="icon" href="astrafit.svg"><link rel="stylesheet" href="style.css">
+<title>{escape(title)} · AstraFit</title>{redirect}<link rel="icon" href="astrafit.svg"><link rel="stylesheet" href="style.css">
 <script defer src="search-index.js"></script><script defer src="docs.js"></script>{extra}
-</head><body>{top}{body}</body></html>"""
+</head><body{body_attrs}>{top}{body}</body></html>"""
     (out / (slug + ".html")).write_text(page, encoding="utf8", newline="\n")
     print(slug, len(page))
 

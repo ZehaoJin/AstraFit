@@ -8,8 +8,7 @@ each trial parameter vector, including during posterior sampling.
 
 ## When to use it
 
-Choose **one unrestricted population coordinate with symmetric predictor
-errors**. Exact cells in that column and additional exact covariates outside
+Use this method with **one noisy predictor**, symmetric predictor errors and no physical limits. The population must have only one coordinate. Exact cells in that column and additional exact covariates outside
 the population are supported. A calibrated one-dimensional Gaussian mixture
 is also supported. The response can have asymmetric errors, Gaussian
 measurement correlations where permitted, or censoring. Affine equations
@@ -18,8 +17,7 @@ population coordinates, physical cuts or asymmetric predictor errors.
 
 ## A narrow quadratic peak
 
-Here the last measured pair is x = 1 and y = 7. Both roots of the equation
-can contribute to the likelihood. The conditional distribution of true x
+The last observation has $x=1$ and $y=7$. For the equation $y=t^2$, the two true predictor values $t=\pm\sqrt{7}$ give the same response. The conditional distribution of true $x$
 is broad compared with the range consistent with that response.
 
 ```python

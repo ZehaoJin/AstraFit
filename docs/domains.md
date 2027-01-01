@@ -1,13 +1,17 @@
 # Equation domains and search templates
 
+A physical limit tells AstraFit which **true predictor values** are possible. For example, the fraction of a galaxy’s light in its bulge lies between 0 and 1. A noisy estimate of 1.04 can still inform the fit. An exact value of 1.04 contradicts that limit.
+
+Use a [physical rule](#physical-support-for-true-predictors) to describe the allowed values. For equations imported from a symbolic search, also [check that each expression is defined](#symbolic-equations-and-search-templates) throughout the region you use.
+
 ## Physical support for true predictors
 
 All three controls intersect. Give limits in the same units as the data.
 Use `bounds` separately to constrain fitted coefficients.
-In the Fit Builder, go to **Limits, Gaps & Physical Domain** and check the box
+In [Fit Builder](../website/README.md), open **Physical limits and bounds** and check the box
 beside each rule you want to apply. Unchecked rules keep their entries visible.
 
-| Physical rule | Python | [Fit builder](../website/README.md) |
+| Physical rule | Python | Fit Builder |
 |---|---|---|
 | Keep $0 \le x_3 \le 1$ | `constraints={"x_3": (0, 1)}` | Under **Limits**, enter 0 and 1 for the minimum and maximum of `x_3`. |
 | Remove $0.4 < x_3 < 0.6$ | `exclude={"x_3": [(0.4, 0.6)]}` | Under **Gaps**, enter `{"x_3": [[0.4, 0.6]]}` in **Excluded intervals**. |
@@ -19,6 +23,20 @@ or OR. For example, AND combines `radius > 0` and `radius <= height` as
 runs the function. You can also supply your own Python callback.
 
 ### Choosing a rule
+
+For a fraction with a forbidden interval, the two rules below leave $[0,0.4]$ and $[0.6,1]$ available. An uncertain reading in the gap can draw support from either side.
+
+```python
+import astrafit as af
+
+model = af.Model(
+    "a + b*x",
+    constraints={"x": (0, 1)},
+    exclude={"x": [(0.4, 0.6)]},
+)
+```
+
+For a different physical region, choose the simplest rule that expresses it.
 
 1. Use `constraints={"x_3": (0, 1)}` for closed intervals or
    `af.Bound`, `af.LowerBound` and `af.UpperBound` for linear contrasts.

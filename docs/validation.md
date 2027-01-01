@@ -1,5 +1,15 @@
 # Simulation validation
 
+Choose a check that matches the claim you want to make.
+
+| Question | Experiment |
+|---|---|
+| Can a fit recover known coefficients under my measurement conditions? | Compare the [simulation scenarios](#design) below. |
+| How often do intervals contain the true parameter? | Check [coverage](extended.md#interval-coverage) and the number of usable intervals. |
+| Is a near-zero scatter estimate sensitive to the prior? | Compare an [independent linear calculation](linear_reference.md) across prior choices. |
+
+The [benchmark reports](../benchmarks/README.md) cover specific designs. The full benchmark suite is still under development.
+
 Use [simulate.py](../benchmarks/simulate.py) to check parameter recovery
 and compare a line with a quadratic under controlled measurement errors.
 Follow the [benchmark setup](../benchmarks/README.md) first. The short

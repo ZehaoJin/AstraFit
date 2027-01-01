@@ -61,6 +61,26 @@ function setupDocs(sections) {
   const status = one("#search-status");
   let active = -1;
 
+  const menu = one(".site-menu");
+  const closeMenu = () => menu.setAttribute("aria-expanded", "false");
+  menu.addEventListener("click", () => {
+    const open = menu.getAttribute("aria-expanded") === "true";
+    menu.setAttribute("aria-expanded", String(!open));
+    if (!open) one(".tabs a").focus({preventScroll: true});
+  });
+  document.addEventListener("click", event => {
+    if (!menu.contains(event.target)) closeMenu();
+  });
+  document.addEventListener("focusin", event => {
+    if (!event.target.closest("nav")) closeMenu();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+      closeMenu();
+      menu.focus();
+    }
+  });
+
   for (const btn of document.querySelectorAll(".copy-snippet")) {
     btn.addEventListener("click", () => copySnippet(btn));
   }
@@ -73,6 +93,20 @@ function setupDocs(sections) {
     }
   }
   window.addEventListener("hashchange", revealTopic);
+  // The guide's introductory link opens its inline video. A repeated click
+  // after closing the same fragment should also reopen it.
+  const walkthrough = one("#walkthrough");
+  const watch = one('article a[href="#walkthrough"]');
+  if (walkthrough && watch) {
+    walkthrough.classList.add("inline-player");
+    watch.addEventListener("click", () => { walkthrough.open = true; });
+    walkthrough.addEventListener("toggle", () => {
+      if (!walkthrough.open) {
+        walkthrough.querySelector("video").pause();
+        watch.focus({preventScroll: true});
+      }
+    });
+  }
   revealTopic();
 
   function setActive(index) {
@@ -161,6 +195,7 @@ function setupDocs(sections) {
   });
   document.addEventListener("keydown", e => {
     if (e.defaultPrevented || e.isComposing || e.altKey) return;
+    if (document.querySelector("dialog[open]:not(#search-dialog)")) return;
     const editing = e.target.matches?.("input, select, textarea, [contenteditable]");
     if ((e.key === "/" && !editing && !e.metaKey && !e.ctrlKey) ||
         (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey))) {
@@ -184,5 +219,63 @@ function setupDocs(sections) {
   });
 }
 
-if (typeof document !== "undefined") setupDocs(astraSections);
+// Keep both lists available at narrow widths without hiding the chapter.
+function setupReading() {
+  const book = document.querySelector(".docs .book details");
+  if (!book) return;
+  const outline = document.querySelector(".docs .outline details");
+  const narrow = matchMedia("(max-width: 760px)");
+  const compact = matchMedia("(max-width: 1100px)");
+  function adapt() {
+    book.open = !narrow.matches || location.hash === "#more-guides";
+    outline.open = !compact.matches;
+  }
+  adapt();
+  narrow.addEventListener("change", adapt);
+  compact.addEventListener("change", adapt);
+  for (const list of [book, outline]) {
+    list.addEventListener("toggle", () => {
+      if (narrow.matches && list.open) (list === book ? outline : book).open = false;
+    });
+    list.addEventListener("click", event => {
+      if (event.target.closest("a") && (narrow.matches || (list === outline && compact.matches))) {
+        list.open = false;
+      }
+    });
+  }
+  const links = [...outline.querySelectorAll("a")];
+  const headings = links.map(a => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+  let current = -1;
+  function update() {
+    const position = headings.findLastIndex(h => h && h.getBoundingClientRect().top <= 80);
+    if (position === current) return;
+    links[current]?.removeAttribute("aria-current");
+    current = position;
+    const link = links[current];
+    if (!link) return;
+    link.setAttribute("aria-current", "location");
+    if (!compact.matches && outline.open) {
+      const box = outline.parentElement;
+      const rect = box.getBoundingClientRect(), active = link.getBoundingClientRect();
+      if (active.bottom > rect.bottom) box.scrollTop += active.bottom - rect.bottom;
+      if (active.top < rect.top) box.scrollTop += active.top - rect.top;
+    }
+  }
+  const chapter = book.querySelector('[aria-current="page"]');
+  if (chapter && book.open) {
+    const box = book.parentElement;
+    if (chapter.offsetTop > box.clientHeight - 60) box.scrollTop = chapter.offsetTop - box.clientHeight / 2;
+  }
+  update();
+  window.addEventListener("scroll", update, {passive: true});
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#more-guides") book.open = true;
+    update();
+  });
+}
+
+if (typeof document !== "undefined") {
+  setupDocs(astraSections);
+  setupReading();
+}
 if (typeof module !== "undefined") module.exports = {searchDocs, copySnippet};

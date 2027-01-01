@@ -1,5 +1,7 @@
 # An independent check of weak scatter
 
+A dataset can pin down a slope while leaving the intrinsic scatter uncertain. For a line with exact predictors, one can integrate out the coefficients and check the scatter calculation independently. Here the measurement standard deviation is 0.1, five times the intrinsic scatter of 0.02 in the [weak-scatter experiment](validation.md#design).
+
 The [reference implementation](../benchmarks/linear_reference.py) uses
 NumPy and SciPy in double precision. It imports no AstraFit code.
 Run it from a source checkout after the [benchmark setup](../benchmarks/README.md).

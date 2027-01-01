@@ -82,7 +82,7 @@ const guideFit = (() => {
     $("#fit-snapshot").innerHTML = summary(fit) + changed;
     if (wasOpen && changed) $("#fit-snapshot .applied").open=true;
     const link = url(fit);
-    for (const a of document.querySelectorAll("#open-builder,[data-builder],header .tabs a[href^='index.html']")) a.href=link;
+    for (const a of document.querySelectorAll("#open-builder,[data-builder],header a[href^='builder.html']")) a.href=link;
     $("#fit-caption").textContent = changed
       ? (session ? "Applied settings stay in this tab. " : "Settings last until you leave this page. ") + "Run the code locally."
       : "Select a setting to edit it. Exploring an example leaves My fit unchanged.";

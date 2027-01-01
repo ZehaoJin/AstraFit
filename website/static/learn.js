@@ -28,7 +28,11 @@
     mobile.setAttribute("aria-expanded",open);
     $("#lesson-list").classList.toggle("expanded",open);
   }
-  mobile.onclick=()=>outline(mobile.getAttribute("aria-expanded")!=="true");
+  mobile.onclick=()=>{
+    const open=mobile.getAttribute("aria-expanded")!=="true";
+    outline(open);
+    if(open) $("#chapters a[aria-current]").focus({preventScroll:true});
+  };
   $("#show-fit").onclick=()=>myFit.showModal();
   turn.addEventListener("click",e=>{
     if(turn.hash!=="#run-fit"||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
@@ -50,7 +54,10 @@
       mobile.focus();
     }
   });
-  toc.addEventListener("click",e=>{if(e.target.closest("a"))outline(false);});
+  $("#lesson-list").addEventListener("click",e=>{if(e.target.closest("a"))outline(false);});
+  shell.addEventListener("click", e=>{
+    if(!e.target.closest("#lesson-list, #show-outline")) outline(false);
+  });
 
   // Keep working examples visible. Open the full library source on demand.
   function inlineSource(page) {
@@ -67,11 +74,36 @@
       const button=bar.querySelector("button");
       button.onclick=()=>copySnippet(button);
     }
+    // Give each figure a direct route to its matching example, even on narrow screens.
+    const example=page.querySelector(".topic-example, .reproduce");
+    if (example && !page.querySelector(".data-jump")) {
+      const jump=document.createElement("button");
+      jump.className="data-jump";
+      jump.type="button";
+      jump.textContent="View Python example ↓";
+      jump.onclick=()=>{
+        example.tabIndex=-1;
+        example.focus({preventScroll:true});
+        example.scrollIntoView({block:"start"});
+      };
+      page.querySelector(".chart-side").append(jump);
+    }
     const snippets=$("#"+page.dataset.trace+" .implementation").cloneNode(true);
     for(const button of snippets.querySelectorAll(".copy-snippet")){
       button.addEventListener("click",()=>copySnippet(button));
     }
     more.append(snippets);
+    // The long first lesson has two supplementary experiments. Keep them
+    // below the CSV and code so readers can reproduce the plot immediately.
+    if(page.id==="start") {
+      const explanation=page.querySelector(".explain");
+      const replay=page.querySelector(".reproduce");
+      const supplements=document.createElement("div");
+      supplements.className="supplements";
+      supplements.append(...page.querySelectorAll("[data-outliers], [data-limits]"));
+      more.before(explanation,replay,supplements);
+      more.querySelector("h2").textContent="Implementation and source";
+    }
   }
   function go(focus) {
     const hash=location.hash.slice(1);

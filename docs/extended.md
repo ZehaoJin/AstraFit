@@ -1,5 +1,7 @@
 # Recovery and interval checks
 
+The [observation experiments](#observation-models) ask how changing one part of a model affects estimates and predictions on the same datasets. The [interval experiment](#interval-coverage) asks how often intervals cover the true parameter or a new observation. Each question has its own denominator.
+
 Use [extended.py](../benchmarks/extended.py) to compare fits on paired
 datasets, then assess how often intervals contain known values. Follow
 the [benchmark setup](../benchmarks/README.md) before running these commands.

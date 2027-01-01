@@ -1,5 +1,13 @@
 # Comparing equations after a search
 
+Decide what you want to learn before choosing a score. A comparison between two equations specified in advance answers a different question from a test of the search that discovered them.
+
+| Question | Approach |
+|---|---|
+| Which fixed equation predicts new responses most accurately? | Compare [held-out scores](#rank-a-fixed-set-of-equations) on common folds. |
+| Does one term improve the relation? | Use [matched measurements](#choose-the-comparison-target) in both fits. |
+| How well will the selected equation predict after the next search? | Repeat [discovery and tuning](#include-discovery-and-tuning) inside training folds. |
+
 ## Fit and resume a batch
 
 ```python
@@ -46,6 +54,41 @@ Shared linear bounds alone keep their legacy per-equation filtering. With
 Missing predictors are failures. Inspect `fits.failures` and
 `fits.cv_failures` or pass `strict=True` for fitting errors. Set model-specific
 rules explicitly if candidate predictors differ.
+
+## Rank a fixed set of equations
+
+Continue with the two fits above. Cross-validation refits each candidate on the training rows of each fold. The remaining rows supply its prediction errors.
+
+```python
+fits.cross_validate(folds=5)
+print(fits.failures, fits.cv_failures)
+
+ranked = fits.rank("cv_rmse")
+print(ranked[["id", "cv_rmse", "cv_nll", "complexity"]])
+print(ranked.attrs["omitted"])
+```
+
+Lower `cv_rmse` means smaller root mean squared prediction errors in response units. Lower `cv_nll` means the model assigns more probability density to the held-out measurements on average. A good mean prediction can still come with poorly estimated uncertainty.
+
+The **Pareto front** keeps an equation if no competitor is at least as good on both score and complexity and strictly better on one of them. To express an explicit preference, supply a custom scoring function.
+
+```python
+def score(fit):
+    return fit.stats["cv_rmse"] + 0.01 * fit.complexity
+
+front = fits.pareto_front("cv_rmse")
+print(front[["id", "cv_rmse", "complexity"]])
+print(fits.rank(score)[["id", "score"]])
+```
+
+The example produces the following rounded values.
+
+| Equation | Held-out RMSE | Complexity | Custom score |
+|---|---:|---:|---:|
+| Line | 0.233 | 5 | 0.283 |
+| Curve | 0.098 | 11 | 0.208 |
+
+Both equations lie on the Pareto front. The line is simpler and the curve predicts better. At 0.01 response units per unit of complexity, the curve’s gain in accuracy outweighs its penalty. If you tune this weight on the data, [include that tuning in validation](#include-discovery-and-tuning).
 
 ### Check templates and score direction
 
@@ -107,7 +150,7 @@ folds with `nested_validate`.
 
 Ranking and Pareto selection maximize log likelihoods and log evidences by
 default, including their joint and predictor components. Use `maximize=False`
-to override direction. BIC, AIC and negative log loss are minimized.
+to override direction. BIC, AIC and negative log likelihood are minimized.
 An unavailable auxiliary log score is skipped unless `include_failed=True`
 requests all rows. The Pareto front always requires finite scores. Only
 compare joint scores when the models describe the same observations.

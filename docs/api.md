@@ -1,10 +1,20 @@
 # AstraFit 1.4.2 API guide
 
-All public objects are available from `import astrafit as af`.
+Import the public API with `import astrafit as af`. Choose an entry point based on what you already have.
+
+| Starting point | Call | Result |
+|---|---|---|
+| Arrays and error bars | [`af.from_arrays(X, y)`](#inputs) | A table ready to fit |
+| A table and an equation | [`af.fit(equation, data)`](#specify-and-fit-an-equation) | Coefficients, scatter and diagnostics |
+| A reusable specification | [`af.Model(equation)`](#specify-and-fit-an-equation) | A model you can fit to several datasets |
+| Multiple equations or a PySR archive | [`af.EquationLibrary`](#search-archives-ranking-and-validation) | A collection you can fit and rank |
+| An existing fit | [`result.predict(new_data)`](#results) | Predictions for new observations |
+
+For a complete example, run [your first fit](../GUIDE.md#your-first-fit).
 
 ## Inputs
 
-`af.from_arrays(X, y, X_err=None, y_err=None, names=None, target="y")`
+`af.from_arrays(X, y, *, X_err=None, y_err=None, names=None, target="y")`
 builds a DataFrame. Supply optional arguments by keyword throughout the library.
 A one-dimensional X becomes one column. The default array names are `x0`,
 `x1`, …, or the existing DataFrame column names. Supply scalar widths,
@@ -17,14 +27,33 @@ model = af.Model("a*x0+b*x1+c")
 result = model.fit(data)
 ```
 
-A DataFrame or mapping of columns can also be passed directly. Uncertainty
-specifications have the following precedence, independently in every row.
+AstraFit also accepts a DataFrame or a mapping of columns directly. Here the catalog reports two measurements in each row, with nonstandard names for their uncertainties.
+
+```python
+import astrafit as af
+
+catalog = {
+    "mass": [1.2, 1.8, 2.3, 3.0, 3.6, 4.1],
+    "radius": [2.0, 2.4, 3.1, 3.3, 4.2, 4.3],
+    "dm": [0.1, 0.2, 0.1, 0.1, 0.2, 0.2],
+    "dr": [0.2, 0.1, 0.2, 0.1, 0.2, 0.1],
+}
+result = af.fit(
+    "a + b*mass", catalog, target="radius",
+    errors={"mass": "dm", "radius": "dr"},
+)
+print(result.summary())
+```
+
+Here `dm` is in mass units and `dr` is in radius units. The fitted slope is about 0.82. With only six observations, the summary warns that intrinsic scatter is hard to resolve and the maximum likelihood solution is near a boundary. Check [prior sensitivity](scatter-priors.md) before using the scatter estimate.
 
 AstraFit records likely unused error headers such as `x_err` and `sigma_x` in
 `result.diagnostics["warnings"]`. Map them explicitly, for example
 `errors={"x": "x_err"}`. It never guesses the intended error scale. Asymmetric
 widths describe true minus measured residuals under the two-piece model.
 Check the catalog convention before using quoted percentiles as widths.
+
+AstraFit resolves uncertainties independently in each row.
 
 1. An explicit `errors` dictionary entry overrides corresponding error columns.
    Each value is a nonnegative scalar, a column name, a length-N vector, a tuple
@@ -49,7 +78,7 @@ correlations describe the underlying predictors.
 
 ## Specify and fit an equation
 
-`af.Model(equation, target="y", parameters=None, strict_names=False, initial=None, fixed=None,
+`af.Model(equation, *, target="y", parameters=None, strict_names=False, initial=None, fixed=None,
 bounds=None, priors=None, constraints=None, exclude=None, domain=None, complexity=None)` creates an
 unfitted specification. `model.fit(data, errors=None, **options)` returns a
 `FitResult`. The convenience functions `af.fit(equation, data, ...)` and
@@ -137,6 +166,16 @@ Existing calls run on CPU. No GPU runtime is required for CPU use. For an
 NVIDIA GPU, install a CUDA-enabled build of PyTorch appropriate for your
 driver in the target environment. Check `torch.cuda.is_available()` there.
 The same AstraFit package supports both devices.
+
+```python
+import torch
+
+print(torch.cuda.is_available())
+if torch.cuda.is_available():
+    print(torch.cuda.get_device_name(0))
+```
+
+If this prints `False`, keep `device="cpu"` while you check your PyTorch installation. If it prints `True`, use `device="cuda"` for the current GPU or choose an index as below. Run the example from a source checkout or save the [sample CSV](../examples/synthetic_data.csv) under `examples/`.
 
 ```python
 import astrafit as af

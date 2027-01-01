@@ -5,6 +5,12 @@ row resampling to study the estimator's variability or sample the joint
 posterior to obtain credible intervals under your chosen priors. Both
 workflows condition on one specified equation.
 
+| Question | Method | Check before reporting |
+|---|---|---|
+| How much would the fitted slope vary across repeated samples? | [Bootstrap refits](#row-resampling) | Failed refits, boundaries and whether rows are independent |
+| Which slopes are plausible given the data and priors? | [Posterior samples](#joint-posterior) | Chain mixing, effective sample sizes and prior sensitivity |
+| What might a new measurement look like? | [Predictive intervals](#draw-summaries-and-predictions) | New error bars and whether the target is a mean, a true response or a measurement |
+
 For a potentially multimodal fit, compare independent starts before
 interpreting posterior quantiles. `starts=3` enables multiple optimizer
 starts. Inspect `fit.diagnostics["sign_aliases"]` and
@@ -32,7 +38,7 @@ print(boot.intervals(level=0.9))
 
 post = fit.sample_posterior(draws=3000, warmup=1000, chains=4, seed=19)
 print(post.diagnostics)
-post.plot("a")
+# Optional with Matplotlib installed: post.plot("a")
 if post.diagnostics["converged"]:
     print(post.intervals(level=0.9))
     print(post.predictive_interval({"x0": [0, 2]}, errors={"y": 0.1}, level=0.9))

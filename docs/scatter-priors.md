@@ -1,6 +1,8 @@
 # Choosing an intrinsic scatter prior
 
-**Recommendation.** If physically negligible scatter is plausible, choose
+How much intrinsic spread would still be physically negligible in your response units? Decide on a threshold before looking at the residuals. Then [calibrate a prior](#calibrate-a-prior-from-a-physical-threshold), [compare plausible alternatives](#compare-priors-on-the-same-data) and consider a [one-sided upper limit](#when-the-data-only-give-an-upper-limit) when the data leave the scatter poorly constrained.
+
+If physically negligible scatter is plausible, choose
 a scale from external information and compare several priors. An exponential
 prior shrinks toward zero and allows a longer right tail than a half-normal.
 A half-Cauchy allows much larger outliers. All three have positive density

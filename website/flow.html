@@ -2,7 +2,7 @@
   <div class="intro">
     <div>
       <h1>Code walkthrough</h1>
-      <p>Follow a row from a three-input example. Each step includes the Python source and recorded results.</p>
+      <p>Follow one observation through the <a href="index.html#examples">nonlinear example</a>. Select a step to inspect the recorded fit and its Python source.</p>
     </div>
     <div class="row-control" role="group" aria-label="Observation in the synthetic dataset">
       <label for="observation">Observation</label>
@@ -112,7 +112,7 @@ result = af.fit(
         <p>Run this from the project root with AstraFit installed. <code>af.fit</code> builds a <code>Model</code>. Its parser matches names against the columns, so a, b, c and d become free coefficients. The response defaults to y.</p>
         <details>
           <summary>How AstraFit handles names and simplification</summary>
-          <p>The parser accepts a restricted set of operators and functions. It uses SymPy for algebra and preserves sensitive operations such as division where cancellation might hide a singularity. The input tree has 17 nodes before simplification. Missing indexed predictors such as <code>x_4</code> raise an error, but a misspelled ordinary name can become a coefficient. The <a href="index.html">fit builder</a> declares the names explicitly.</p>
+          <p>The parser accepts a restricted set of operators and functions. It uses SymPy for algebra and preserves sensitive operations such as division where cancellation might hide a singularity. The input tree has 17 nodes before simplification. Missing indexed predictors such as <code>x_4</code> raise an error, but a misspelled ordinary name can become a coefficient. The <a href="builder.html">fit builder</a> declares the names explicitly.</p>
           <p>For equations from a search, <code>parameterize=True</code> turns eligible numeric constants into adjustable coefficients. With <code>tie=True</code> repeated values can share a coefficient. See <a href="domains.html#symbolic-equations-and-search-templates">search templates</a>.</p>
         </details>
       </section>
@@ -281,7 +281,7 @@ print(draws.intervals())</code></pre>
           <p><code>EquationLibrary.from_pysr</code> imports existing candidates and turns numeric expressions into templates. Check imported predictions and simplify duplicates before fitting. The library can use threads or resume verified, converged fits from checkpoints. Review <code>failures</code> and <code>cv_failures</code> before ranking.</p>
           <p>These folds test two fixed equations. Discovering them on the full sample would expose validation rows to the search. Repeat discovery and tuning within training splits and reserve the outer rows for evaluation with <a href="comparison.html#estimate-performance-after-selection">nested validation</a>.</p>
         </details>
-        <p><a href="guide.html#rate-models">Reproduce this comparison</a> · <a href="index.html">Build your own fit</a></p>
+        <p><a href="guide.html#rate-models">Reproduce this comparison</a> · <a href="builder.html">Build your own fit</a></p>
       </section>
     </article>
   </div>

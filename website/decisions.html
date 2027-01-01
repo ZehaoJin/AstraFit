@@ -1,7 +1,7 @@
 <main class="inside choices">
   <div class="intro">
     <div><h1>Automatic decisions</h1>
-      <p>Change the inputs to see which calculation AstraFit chooses. Each path was checked against the v1.4.2 engine.</p>
+      <p>Choose a measurement model and an equation to see how AstraFit selects an integration method. Each path was checked with AstraFit 1.4.2.</p>
     </div>
   </div>
   <div class="decision-layout" id="routing">
@@ -75,7 +75,7 @@
     <details id="builder-defaults">
       <summary>Python defaults and the fit builder</summary>
       <p><code>af.fit(equation, data)</code> fits one response named y with MAP on CPU. It uses a full Gaussian population for noisy predictors, free scatter, a least-squares prefit, one start and up to 600 optimizer iterations. Comparison statistics are enabled. Validation, sampling and bootstrap require a separate request.</p>
-      <p>The <a href="index.html">fit builder</a> specifies coefficient names and enables <code>strict_names=True</code>. The notebook preset supplies a physical limit on x₃, a lower bound on c and direct quadrature. The Python defaults infer coefficient names, impose no bounds and normally use tangent mode. In the builder, entering gaps or comparisons selects quadrature and clearing both restores the previous choice.</p>
+      <p>The <a href="builder.html">fit builder</a> specifies coefficient names and enables <code>strict_names=True</code>. The notebook preset supplies a physical limit on x₃, a lower bound on c and direct quadrature. The Python defaults infer coefficient names, impose no bounds and normally use tangent mode. In the builder, entering gaps or comparisons selects quadrature and clearing both restores the previous choice.</p>
       <p>The same seed field in the builder supplies optional sampling and bootstrap calls. Python exposes separate seeds for those calls and a separate <code>random_state</code> for validation. <a href="options.html#api-fit">See the Python signature</a>.</p>
     </details>
     <details id="input-rules">

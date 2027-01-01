@@ -1,0 +1,267 @@
+/* The guide, technical walkthrough and option catalog share the same page grid. */
+:is(.learn,.flow,.inside) {
+  width:var(--content-width);
+  --rule:#ced3da;
+  --shade:#f7f8fa;
+  --blue:var(--accent);
+  --orange:#b34715;
+  --violet:#7437bc;
+}
+:is(.learn,.flow,.inside) :is(button,input,select,textarea,code,.panel,.snippet,.snippet-bar) {
+  border-radius:0;
+  box-shadow:none;
+}
+:is(.learn,.flow,.inside) :is(button,select):hover:not(:disabled){
+  border-color:var(--accent);
+  background-color:var(--tint);
+  color:var(--ink);
+}
+:is(.learn,.flow,.inside) :is(a,button,input,select,summary):focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:3px;
+}
+.learn {grid-template-columns:clamp(217px,19vw,262px) minmax(0,1fr);gap:clamp(28px,4.4vw,76px);padding-top:28px}
+.learn .guide-outline {scrollbar-width:thin;max-height:calc(100dvh - 46px)}
+.outline-head,#guide-position,#progress,.stage-filter strong {
+  font:500 .79rem/1.3 var(--mono);
+  color:var(--muted);text-transform:uppercase;letter-spacing:.055em;
+}
+.outline-head {margin:0 0 21px;padding:13px 0;border-bottom:1px solid var(--rule)}
+.chapter {margin:0 0 25px}
+.chapter h2 {font-size:1.03rem;margin:0 0 8px;gap:9px;letter-spacing:-.025em}
+.chapter h2 span {font: .77rem var(--mono);color:var(--muted)}
+.chapter-links {border:0;margin-left:0}
+.chapter-links a {font:400 .92rem/1.35 var(--sans);border-radius:0;padding:7px 10px 7px 26px;color:#292929}
+.chapter-links a:hover {color:var(--accent)}
+.chapter-links a[aria-current] {color:var(--accent);background:var(--tint)}
+.chapter-links a[aria-current]::before {left:0;border-radius:0}
+.reference-links {border-top:1px solid var(--rule);padding-top:19px}
+.reference-links a {padding-left:0}
+.guide-tools {min-height:44px;border-bottom:1px solid var(--rule);padding-bottom:6px}
+#guide-position {color:var(--accent);gap:12px}
+#guide-position b {letter-spacing:0;text-transform:none;font-size:.77rem}
+.guide-tools button {border:0;padding:4px 0;min-height:32px}
+#show-fit,#show-outline,#show-outline[aria-expanded=true] {color:var(--accent);background:white}
+#show-fit.modified {background:var(--tint);padding-inline:9px}
+#current-equation {font-family:"Cambria Math",Cambria,serif}
+.guide-page h1,.flow h1,.inside h1 {
+  font:700 clamp(2.25rem,3.7vw,3.65rem)/1.03 var(--sans);
+  letter-spacing:-.055em;
+  text-wrap:balance;
+}
+.guide-page h1 {margin:25px 0 14px;max-width:25ch}
+.guide-page :is(p,li),.inside .intro p,.flow .intro p {color:var(--text);line-height:1.56}
+.guide-page h1+p,.flow .intro p,.inside .intro p {
+  font-size:clamp(1.05rem,1.34vw,1.25rem);
+  line-height:1.45;letter-spacing:-.012em;max-width:74ch;
+}
+.guide-page>p,.guide-page :is(.explain,.deeper,.reproduce,.topic-example,.supplements)>p {max-width:82ch}
+.guide-page>p.try-it {margin:-4px 0 22px;font-size:1rem;color:var(--muted);line-height:1.5}
+.guide-page :is(.explain,.deeper,.reproduce,.supplements)>h2,
+.guide-page h3,.entry-list h2,.decision-layout h2,.rules h2 {
+  font:700 clamp(1.4rem,2vw,1.88rem)/1.15 var(--sans);
+  letter-spacing:-.04em;display:block;
+}
+.guide-page .deeper>h2,.guide-page .reproduce>h2{margin-top:0}
+.guide-page .deeper h3,.guide-page .reproduce h3 {font-size:1.23rem}
+.guide-page :not(pre)>code,.inside code,#code-view p code {color:#1f365c;border-radius:0;background:#f0f3fa}
+.guide-page summary {color:var(--accent)}
+.guide-page .implementation {border-top:1px solid var(--rule);padding-top:10px}
+.guide-page .topic-example {margin:22px 0}
+.guide-page .topic-example:focus {outline:0}
+.guide-page .deeper,.guide-page .reproduce,.explain {margin:30px 0 34px;padding-top:22px;border-top:1.5px solid var(--ink)}
+.guide-page .explain h3:first-child {margin-top:0}
+.slope-note {border-block:1px solid var(--rule);margin:20px 0}
+.slope-note math {font:1.22rem "Cambria Math",math;margin:1em auto}
+.guide-page .slope-note summary {color:var(--accent)}
+#lesson-next,.fit-actions #open-builder,.apply-row button {
+  border-radius:0;background:var(--accent);border-color:var(--accent)
+}
+#lesson-next:hover,.fit-actions #open-builder:hover,.apply-row button:hover:not(:disabled) {
+  color:white;background:var(--ink);border-color:var(--ink)
+}
+
+/* Unboxed charts keep rendered measurements and their controls on one plane. */
+.learn [data-lab] {
+  grid-template-columns:minmax(0,1fr) clamp(240px,31%,305px);
+  border-width:1px 0;border-color:var(--ink) transparent var(--rule);
+  border-radius:0;box-shadow:none;
+  padding:18px 0 20px;gap:clamp(14px,1.65vw,28px);
+}
+.learn .chart-side,#start .chart-side {
+  background:white;border-left:1px solid var(--rule);padding:0 0 0 clamp(15px,1.7vw,27px);border-radius:0
+}
+.learn .chart-panel,#start .chart-panel {padding:0;gap:10px;justify-content:flex-start}
+.learn .chart-panel .lab-graph {margin-block:auto}
+.learn .lab-stats {border-color:var(--rule);padding-top:14px}
+.learn .lab-stats strong {font:600 1.38rem/1.2 var(--mono);letter-spacing:-.04em;margin-top:6px}
+.learn .lab-stats span {color:var(--ink)}
+.learn .chart-head h2 {font-size:1.28rem;letter-spacing:-.036em}
+.learn .control-head {letter-spacing:-.025em;font-size:1.02rem}
+.learn .control-head button {color:var(--accent)}
+.learn .chart-field>span,.learn .choose button {color:var(--text)}
+.learn .chart-field select {border-color:#bbc0c7}
+.learn .choose,.learn .switch {background:white;border-radius:0;border-bottom:1px solid var(--line);gap:14px;padding:0}
+.learn .choose button {
+  border:0;border-bottom:3px solid transparent;font-size:.91rem;font-weight:500;
+  padding:6px 0;line-height:1.32;
+}
+.learn .choose button[aria-pressed=true] {box-shadow:none;color:var(--accent);border-bottom-color:currentColor;font-weight:600}
+.learn .choose button:hover:not(:disabled) {background-color:white;border-color:var(--accent);color:var(--accent)}
+.guide-page .lab-note {padding-top:12px;margin-top:13px;color:var(--ink);font-size:.9rem}
+.learn .data-jump {margin-top:8px;font-size:.9rem}
+.learn .data-jump:hover:not(:disabled) {color:var(--accent);background:white}
+#start {--orange:#b44014;--green:#00755f}
+#start .chart-panel>.chart-head {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+#start .chart-panel>.chart-field {width:auto;align-self:flex-start}
+#start .chart-panel .choose {border:0;gap:18px}
+#start .chart-panel .choose button {padding:1px 0 7px;font-size:.91rem}
+#start .chart-panel .choose button:last-child[aria-pressed=true] {color:var(--violet)}
+#start .error-settings {gap:8px}
+#start .chart-side input[type=range] {accent-color:var(--accent)}
+#start .lab-stats span {font-weight:600;font-size:.88rem}
+#start .chart-side .lab-note {font-size:.9rem}
+#start .data-preview,#start .residual-plot,#start .variance-formula,#start .rep-actions a {border-radius:0}
+#start .variance-formula {font:1.24rem/1.5 "Cambria Math",Cambria,serif;background:var(--soft)}
+#start .data-preview {border-inline:0}
+#start .data-preview table {color:var(--ink)}
+#start .rep-actions a {padding:8px 10px}
+#start .rep-actions [data-matching-builder] {background:var(--accent);color:white}
+#start .rep-actions [data-download],#start .rep-actions [data-replay] {background:white;color:var(--accent);padding-inline:0;margin-right:8px}
+#start .rep-actions [data-matching-builder]:hover {background:var(--ink);text-decoration:none}
+#start .supplements>.tail-example {border-color:var(--ink)}
+#start .chart-side .chart-field>span {font-size:.91rem}
+#start [data-result] {border-left:3px solid var(--green);padding:8px 15px}
+.learn [data-lab=estimates] strong {font:600 clamp(.9rem,1.32vw,1.15rem)/1.25 var(--sans)}
+.learn [data-lab=estimates] .lab-stats div {padding:0 3px}
+.learn [data-lab=estimates] .lab-stats span {font-size:.83rem}
+#my-fit,#code-view,#code-view iframe,#fit-snapshot a.my-equation,.fit-edit {border-radius:0}
+.fit-edit {background:var(--soft);border:0}
+.fit-fields label,.fit-actions button,#fit-snapshot a {color:var(--text)}
+.fit-actions button,.apply-row span {color:var(--accent)}
+#fit-snapshot a:not(.my-equation):hover {background:var(--tint);border-radius:0}
+#my-fit button,#code-view button {border-radius:0}
+#my-fit .fit-head h2,#code-view .fit-head h2 {font-size:1.5rem;letter-spacing:-.035em}
+#my-fit .review-back {color:var(--accent)}
+#my-fit .apply-row span.error {color:#a04119}
+
+/* Walkthrough, option catalog and integration routing. */
+.inside .intro,.flow:has(.inside-menu) .intro {padding:18px 0 22px}
+:is(.inside,.flow) .intro p {margin-top:10px}
+.guide-back {font-size:.9rem;margin-top:22px}
+.inside-menu {gap:clamp(14px,2.8vw,45px);border-bottom-color:var(--ink);margin-bottom:25px}
+.inside-menu a {color:var(--ink);font-weight:600}
+.inside-menu a[aria-current]:after {border-radius:0}
+.flow {--indigo:#7051bc;--rust:#b44014;--dot:#454854;--arrow:#989ea7}
+.flow .row-control>div,.flow .map,.flow .stages,.flow .node,.flow .switch,
+.flow :is(.values,#densities,.finding,.equation-box) {border-radius:0;box-shadow:none}
+.flow .map {background:white;border:0;padding-inline:8px}
+.flow .node {border-color:#a0acbc}
+.flow .node:hover {background:var(--tint);border-color:var(--accent)}
+.flow .node[aria-current] {background:var(--accent);border-color:var(--accent)}
+.flow .return span,.flow .fork span {background:white;color:var(--muted)}
+.flow .stages {border:0;border-left:1px solid var(--rule);padding-top:0;padding-right:0;overflow:visible;min-width:0}
+.flow .step-bar {border-bottom:1px solid var(--rule);padding-bottom:13px}
+.flow .stages h2 {font-size:clamp(1.58rem,2.55vw,2.45rem);letter-spacing:-.043em;margin-top:18px}
+.flow #next:hover {background:var(--ink);color:white}
+.flow .chart {font-family:var(--sans)}
+.flow .chart text {fill:var(--muted)}
+.flow .marker circle {filter:none}
+.flow .finding {background:var(--tint)}
+.flow .switch button[aria-pressed=true] {box-shadow:none;color:white;background:var(--accent)}
+.flow :is(.values,#densities) strong {font-family:var(--mono)}
+.inside .default-comparison {padding:0 0 16px;margin-bottom:12px;border:0;border-bottom:1px solid var(--rule);border-radius:0}
+.inside .stage-filter strong {padding-left:0}
+.inside .stage-filter a {border-radius:0;color:var(--ink)}
+.inside .stage-filter a[aria-current] {border-left:3px solid var(--accent);background:var(--tint);color:var(--accent);padding-left:8px}
+.inside .stage-filter a:hover,.entry>summary:hover {background:var(--soft)}
+.inside .filter-panel {max-height:calc(100dvh - 50px);overflow-y:auto;scrollbar-width:thin}
+.inside .catalog-controls {background:white;padding-top:8px}
+.inside .find-option {border-radius:0;border-color:#abaeb6}
+.inside .find-option:focus-within {outline:2px solid var(--accent)}
+.inside .find-option input:focus-visible {outline:none}
+.inside .kind-controls button {color:var(--ink);border-color:var(--line)}
+.inside .kind-controls button[aria-pressed=true] {background:var(--accent);border-color:var(--accent);color:white}
+.inside .entry-list section {border:0;border-radius:0;border-top:2px solid var(--ink);margin-bottom:32px}
+.inside .entry-list h2 {padding:16px 0}
+.entry:last-child {border-radius:0}
+.entry[open]>summary {background:var(--tint)}
+.entry[open]>summary>code:first-child {color:var(--accent)}
+.inside .key-head {background:var(--soft);color:var(--muted)}
+.inside .entry .literal {background:transparent;color:#6539a0;padding-inline:0}
+.inside .entry code {border-radius:0}
+.decision-layout>.panel,.inside :is(.rules,.test-cases) {border:0;padding:0;border-radius:0;box-shadow:none}
+.decision-layout>.decision-result {border-left:1px solid var(--rule);padding-left:clamp(18px,3vw,52px)}
+.decision-layout {gap:clamp(18px,3vw,52px)}
+.presets-row button {color:var(--ink)}
+.presets-row button[aria-pressed=true] {background:var(--tint);border-color:var(--accent);color:var(--accent)}
+#decision-path li::before {border-radius:0;background:var(--tint);color:var(--accent);font-family:var(--mono)}
+#decision-path li:not(:last-child)::after {border-left:1px solid var(--line)}
+#decision-path .grid-note {background:var(--soft);color:var(--ink);border-radius:0}
+.inside :is(.rules,.test-cases) {margin-top:30px;border-top:1px solid var(--ink);padding-top:18px}
+@media (max-width:1100px) {
+  .learn {grid-template-columns:minmax(0,1fr);gap:0;max-width:925px;padding-top:16px}
+  .learn .guide-body {display:contents}
+  .learn .guide-tools {grid-row:1}
+  .learn #show-outline {display:flex}
+  .learn .guide-outline {display:none;grid-row:2;position:static;max-height:none}
+  .learn .guide-outline.expanded {display:block;border-bottom:1px solid var(--ink);padding-top:16px}
+  #chapters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .outline-head {display:none}
+  .reference-links .chapter-links {display:flex;flex-wrap:wrap}
+  .reference-links {margin-bottom:12px}
+}
+@media(max-width:850px) {
+  .flow .stages,.decision-layout>.decision-result {border:0;border-top:1px solid var(--rule);padding:18px 0}
+  .flow .intro {align-items:stretch}
+  .flow .guide-back {display:block;max-width:680px;margin-inline:auto}
+  .inside .filter-panel {max-height:none;overflow:visible}
+}
+@media(max-width:740px) {
+  #chapters {grid-template-columns:1fr;gap:0}
+  .chapter {margin-bottom:12px}
+  .guide-page h1,.flow h1,.inside h1 {font-size:clamp(2rem,7.9vw,2.6rem)}
+  .guide-page h1 {margin:18px 0 12px}
+  .guide-page h1+p,.inside .intro p,.flow .intro p {font-size:1.05rem}
+  .learn [data-lab] {grid-template-columns:minmax(0,1fr);padding:12px 0}
+  .learn .chart-side,#start .chart-side {border-left:0;padding:14px 0 0}
+  .learn .lab-stats strong {font-size:1.15rem}
+  .learn .chart-panel,#start .chart-panel {gap:5px}
+  #start .lab-stats span {font-size:.8rem}
+  .inside-menu {gap:10px}
+  .inside .intro,.flow:has(.inside-menu) .intro {padding-bottom:14px}
+  .flow .stages h2 {margin-top:12px}
+}
+@media(max-width:520px){
+  .learn .guide-tools {min-height:35px}
+  #show-fit {padding:0 3px}
+  .learn .guide-tools #current-equation {display:none}
+  #start .chart-panel .choose button {font-size:.86rem}
+  .learn .lab-stats {padding-top:9px}
+  .learn .chart-head {padding-left:0}
+  #start .data-preview td,#start .data-preview th {padding:6px;font-size:.81rem}
+  .guide-page>p.try-it {font-size:.94rem}
+  .learn .lab-controls {gap:12px}
+  .learn .chart-field select {font-size:1rem}
+  .flow .map {padding:12px 0}
+  .flow .step-bar {padding-bottom:10px}
+  .inside-menu a {font-size:.8rem}
+  .flow .stages {padding-top:12px}
+  .flow .row-control {margin:10px 0 0}
+}
+
+/* Keep the same light Python surface for short examples and source listings. */
+:is(.learn,.flow,.inside) .snippet {background:#f6f8fc;color:var(--ink);border:0}
+:is(.learn,.flow,.inside) .snippet-bar {background:#f6f8fc;border-bottom:1px solid #d7dce4}
+:is(.learn,.flow,.inside) .snippet-bar>span {color:var(--ink)}
+:is(.learn,.flow,.inside) .copy-snippet {color:var(--accent);background:none;border:0}
+:is(.learn,.flow,.inside) .snippet code {background:none;color:inherit}
+:is(.learn,.flow,.inside) .snippet :is(.keyword,.fn) {color:var(--accent)}
+:is(.learn,.flow,.inside) .snippet .string {color:#a33b14}
+:is(.learn,.flow,.inside) .snippet .number {color:#6539a0}
+:is(.learn,.flow,.inside) .snippet .comment {color:#495260}
+:is(.learn,.flow,.inside) .snippet pre {white-space:pre;overflow:auto}
+:is(.learn,.flow,.inside) .snippet pre:focus-visible {outline-offset:-3px}
+@media(max-width:520px) {
+  .learn .guide-page .topic-example pre,.learn .reproduce pre {white-space:pre-wrap;overflow-wrap:anywhere}
+}

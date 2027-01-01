@@ -113,7 +113,7 @@ var GuideConfig = (() => {
       if (Object.hasOwn(required,key) || (Object.hasOwn(state,key) && state[key] !== base[key]))
         params.set(key,state[key]);
     }
-    return "index.html#" + view + "?" + params;
+    return "builder.html#" + view + "?" + params;
   }
 
   function read(hash) {

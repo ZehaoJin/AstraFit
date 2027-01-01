@@ -77,13 +77,13 @@ const measurementLab = host => {
     const Y=v=>bottom-(v+6.5)*(bottom-top)/14.5;
     const trend=(a,b,color,dash="none")=>{
       const start=Math.max(-4.25,(-6.5-b)/a), end=Math.min(4.25,(8-b)/a);
-      return path(`M${X(start)} ${Y(a*start+b)}L${X(end)} ${Y(a*end+b)}`,color,color==="violet"?2.2:2.8,dash);
+      return path(`M${X(start)} ${Y(a*start+b)}L${X(end)} ${Y(a*end+b)}`,color,color==="ink"?2.2:2.8,dash);
     };
     const axes=[-4,-3,-2,-1,0,1,2,3,4].map(v=>
       path(`M${X(v)} ${top}V${bottom}`)+text(X(v),273,fmt(v,0))).join("")+
       [-6,-4,-2,0,2,4,6,8].map(v=>
         path(`M${left} ${Y(v)}H${right}`)+text(left-8,Y(v)+4,fmt(v,0),"end")).join("")+
-      text(left,14,"Response y","start","ink",600)+text((left+right)/2,295,"Input x","middle","ink",600)+
+      text(left,14,"Response y","start","ink",600)+text((left+right)/2,295,"Predictor x","middle","ink",600)+
       text(right,14,reveal?"◆  True positions":"●  Measurements","end",reveal?"violet":"ink",600);
     function bars(v,i) {
       const x=X(v),y=Y(c.y[i]),lo=Y(c.y[i]-c.lower[i]),hi=Y(c.y[i]+c.upper[i]);
@@ -94,12 +94,12 @@ const measurementLab = host => {
       const ellipse=c.rho?`<ellipse cx="0" cy="0" rx="1" ry="1"
         transform="matrix(${to-x} ${(hi-y)*c.rho} 0 ${(hi-y)*Math.sqrt(1-c.rho**2)} ${x} ${y})"
         vector-effect="non-scaling-stroke" stroke="var(--ink)" stroke-width="1" opacity=".38"/>`:"";
-      return `<path class="error-bars" d="${d}" stroke="#425575" stroke-width="1.05" opacity="${c.rho ? .32 : .50}"/>`+ellipse;
+      return `<path class="error-bars" d="${d}" stroke="var(--ink)" stroke-width="1.05" opacity="${c.rho ? .32 : .50}"/>`+ellipse;
     }
     const dots=reveal?truth.map((v,i)=>diamond(X(v),Y(c.trueY[i]))).join(""):
-      c.x.map((v,i)=>`<circle class="measurement-dot" cx="${X(v)}" cy="${Y(c.y[i])}" r="${w<390?2.55:2.9}" stroke="white" stroke-width=".65" fill="#243653"/>`).join("");
+      c.x.map((v,i)=>`<circle class="measurement-dot" cx="${X(v)}" cy="${Y(c.y[i])}" r="${w<390?2.55:2.9}" stroke="white" stroke-width=".65" fill="var(--ink)"/>`).join("");
     return axes+(reveal?"":c.x.map(bars).join(""))+dots+
-      trend(...c.naive,"orange")+trend(c.slope,c.intercept,"green")+trend(2,1,"violet","5 5");
+      trend(...c.naive,"orange")+trend(c.slope,c.intercept,"green")+trend(2,1,"ink","5 5");
   }
 
   // Use a common residual scale for the two strips. Vertical offsets only separate points.
@@ -156,7 +156,7 @@ const measurementLab = host => {
       const p=fraction.value/100,r=Number(ratio.value);
       fraction.parentNode.querySelector("b").textContent=fraction.value+"%";
       ratio.parentNode.querySelector("b").textContent=r+"×";
-      box.querySelector("[aria-live]").innerHTML=`With ${fraction.value}% of objects scattered ${r} times as widely, the overall intrinsic standard deviation is <b>${fmt(Math.sqrt(1-p+p*r*r))} times</b> the core value. To try this <a href="observation.html#robust-intrinsic-scatter">robust model</a> on the same data, replace the fit call in the script below.`;
+      box.querySelector("[aria-live]").innerHTML=`With ${fraction.value}% of objects scattered ${r} times as widely, the overall intrinsic standard deviation is <b>${fmt(Math.sqrt(1-p+p*r*r))} times</b> the core value. To try this <a href="observation.html#robust-intrinsic-scatter">robust model</a> on the same data, replace the fit call in the Python example above.`;
       const correlation=active?.rho?`,\n    correlations={("x", "y"): ${active.rho}}`:"";
       guidePlots.python(box.querySelector("code"),`result = af.fit(\n    "a*x+b", data, robust=(${p.toFixed(2)}, ${r}.0)${correlation}\n)`);
     };
@@ -175,10 +175,10 @@ const measurementLab = host => {
     if(c.rho) return `The tilted ellipses show how x and y errors move ${c.rho>0?"together":"in opposite directions"}. The bars give each error separately.`;
     if(c.varying) return `The y uncertainty varies from ±${fmt(c.lower[0])} to ±${fmt(c.lower[63])}. Each object contributes its own error width.`;
     if(!c.intrinsic) return "The true positions lie exactly on the line. Switch to True positions to remove the measurement noise.";
-    return `Ordinary least squares recovers <b>${Math.round(c.naive[0]*50)}%</b> of the true slope. ${c.sigma>=.4?"Reduce the x error to see why.":"Increase the x error to see the slope flatten."}`;
+    return `Ordinary least squares recovers <b>${Math.round(c.naive[0]*50)}%</b> of the true slope. ${c.sigma>=.4?"Reduce the error in x to see the difference shrink.":"Increase the error in x to see the slope flatten."}`;
   }
   mount(host,{
-    title:'<span class="ols-title">Ordinary least squares</span> and <span class="astra-title">AstraFit</span>',
+    title:"Compare the fitted slopes",
     toolbar:choice("truth","Show positions",[["off","Measurements"],["on","True positions"]],"off"),
     controls:slider("sigma","Error in x",.9)+slider("yScale","Error scale in y",.2)+slider("intrinsic","Intrinsic scatter",.35)+
       '<div class="error-settings">'+
@@ -208,7 +208,7 @@ const measurementLab = host => {
       }
       const label=`64 ${reveal?"true positions":"measurements with error bars"}. x error ${c.sigma}, y scale ${c.yScale}, intrinsic scatter ${c.intrinsic}. ${values.shape} y errors with ${values.widths} widths. Correlation ${c.rho}. True slope 2. Ordinary least squares ${fmt(c.naive[0])}. AstraFit ${fmt(c.slope)}.`;
       return {art:chart(width,c,reveal),label,
-        stats:stat("True slope","2.00","violet")+stat("OLS slope",fmt(c.naive[0]),"orange")+stat("AstraFit slope",fmt(c.slope),"green"),
+        stats:stat("True slope","2.00","ink")+stat("Least squares fit",fmt(c.naive[0]),"orange")+stat("AstraFit",fmt(c.slope),"green"),
         note:describe(c,reveal)};
     }
   });

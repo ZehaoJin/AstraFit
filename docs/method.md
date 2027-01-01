@@ -1,5 +1,36 @@
 # Regression model and comparison scores
 
+How much of the spread around a fitted curve is intrinsic? How much comes from the instruments? Start with a straight line, then follow the same reasoning through [the likelihood](#what-is-fitted), [integration](#integration) and [model comparison](#ranking-different-equations).
+
+## Where the spread comes from
+
+Two galaxies with the same true stellar mass can have different radii. That variation at a fixed true mass is **intrinsic scatter**. Uncertainty in either measurement also contributes to the spread you see in a plot.
+
+For a simple example, let $t$ be a true predictor and let the mean response be $2t+1$. We measure
+
+$$
+x=t+\delta_x,\qquad y=2t+1+\epsilon+\delta_y.
+$$
+
+Here $\delta_x$ and $\delta_y$ are measurement errors. The intrinsic deviation $\epsilon$ has standard deviation $s$. Evaluating the true line at the measured $x$ gives the residual
+
+$$
+y-(2x+1)=\epsilon+\delta_y-2\delta_x.
+$$
+
+A predictor reading that is too high by 0.5 shifts the residual down by 1. For independent errors with constant variances, the residual variance about this line is $s^2+\sigma_y^2+4\sigma_x^2$.
+
+### Why a least squares fit can be too shallow
+
+Suppose the true slope is $\beta$. Assume that all deviations have mean zero, constant variances and are independent of each other and of the true predictor. The population slope of a least squares regression of measured $y$ on measured $x$ is
+
+$$
+\frac{\operatorname{Cov}(x,y)}{\operatorname{Var}(x)}
+=\beta\,\frac{\operatorname{Var}(t)}{\operatorname{Var}(t)+\sigma_x^2}.
+$$
+
+Predictor noise increases the denominator while leaving the covariance unchanged. As $\sigma_x$ increases, the slope moves toward zero. With correlated errors or a nonlinear relation, this formula need not apply. AstraFit models the [measurement process](#measurement-errors) and the distribution of true predictors together.
+
 ## What is fitted
 
 The model follows the marginalization approach of
@@ -11,9 +42,9 @@ in at least one row. By default, entirely exact columns enter the
 equation as fixed covariates.
 
 $$
-\xi\sim {\cal N}(\mu,T)\mid H,\qquad
+\xi\sim \mathcal{N}(\mu,T)\mid H,\qquad
 y_* = f_\theta(\xi)+\epsilon,\qquad
-\epsilon\sim{\cal N}(0,s^2).
+\epsilon\sim\mathcal{N}(0,s^2).
 $$
 
 $H$ is the intersection of linear intervals, complements of open
@@ -74,6 +105,15 @@ or logarithmically transformed data. With this convention the expected
 observed response shifts from the true value by $\sqrt{2/\pi}(a-b)$.
 
 ## Integration
+
+The fit averages over possible true predictor values. How AstraFit evaluates this average depends on the equation, errors and physical limits.
+
+| Data and equation | Starting point | What to inspect |
+|---|---|---|
+| Linear relation and unrestricted symmetric Gaussian errors | Default fit | Analytic Gaussian calculation when available |
+| Curvature across a predictor’s error bar | `integration="quadrature"` | [Row-level changes in the fit](#diagnosing-a-nonlinear-fit) |
+| Narrow likelihood peak in a single unrestricted noisy predictor with symmetric errors | [Adaptive integration](adaptive.md) | Error estimates and node limits |
+| Excluded intervals or a custom domain | Automatic quadrature | [Effective sample counts](domains.md#numerical-checks) |
 
 With symmetric predictor errors and before applying physical limits,
 $A=T+S_x$, the posterior mean and covariance of the true predictors are

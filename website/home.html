@@ -1,0 +1,234 @@
+<main>
+  <div class="lead">
+    <h1>AstraFit</h1>
+    <p>Fit linear and nonlinear equations to data with measurement errors and intrinsic scatter.</p>
+    <div class="actions">
+      <a class="go" href="#examples">Your first fit <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></a>
+      <button type="button" id="watch" aria-haspopup="dialog"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8v8l6-4z" fill="currentColor"/></svg> Watch <span>the fit</span> <small>0:40</small></button>
+      <button type="button" data-copy="install" aria-label="Copy pip install astrafit"><code id="install">pip install astrafit</code><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="1"/><path d="M15 5V3H3v12h2"/></svg></button>
+    </div>
+  </div>
+  <section aria-label="Why AstraFit?">
+    <div id="features" role="tablist" aria-label="AstraFit features">
+      <button type="button" role="tab" id="tab-0" aria-controls="panel-0" aria-selected="true" tabindex="0">
+        <svg viewBox="0 0 135 76" aria-hidden="true"></svg><span>Measurement<br>errors</span>
+      </button>
+      <button type="button" role="tab" id="tab-1" aria-controls="panel-1" aria-selected="false" tabindex="-1">
+        <svg viewBox="0 0 135 76" aria-hidden="true"></svg><span>Multivariate<br>nonlinear fits</span>
+      </button>
+      <button type="button" role="tab" id="tab-2" aria-controls="panel-2" aria-selected="false" tabindex="-1">
+        <svg viewBox="0 0 135 76" aria-hidden="true"></svg><span>Physical<br>limits</span>
+      </button>
+      <button type="button" role="tab" id="tab-3" aria-controls="panel-3" aria-selected="false" tabindex="-1">
+        <svg viewBox="0 0 135 76" aria-hidden="true"></svg><span>Model<br>comparison</span>
+      </button>
+      <button type="button" role="tab" id="tab-4" aria-controls="panel-4" aria-selected="false" tabindex="-1">
+        <svg viewBox="0 0 135 76" aria-hidden="true"></svg><span>Convergence<br>checks</span>
+      </button>
+      <button type="button" role="tab" id="tab-5" aria-controls="panel-5" aria-selected="false" tabindex="-1">
+        <svg viewBox="0 0 135 76" aria-hidden="true"></svg><span>GPU<br>acceleration</span>
+      </button>
+    </div>
+    <section class="exhibit" role="tabpanel" id="panel-0" aria-labelledby="tab-0" tabindex="0">
+      <div class="caption">
+        <h2>Recover the trend</h2>
+        <p>AstraFit uses error bars on both axes to estimate the slope and intrinsic scatter.</p>
+        <a href="flow.html#start">Explore the experiment →</a>
+      </div>
+      <div class="visual">
+        <script type="application/json" id="measurements">{{measurement}}</script>
+        <div class="graph" id="trend"></div>
+        <div class="key">
+          <div><span>True slope</span><b>2.00</b></div>
+          <div><span>Least squares fit</span><b id="least-squares">1.00</b></div>
+          <div><span>AstraFit</span><b id="fit-slope">2.10</b></div>
+        </div>
+      </div>
+    </section>
+    <section class="exhibit" role="tabpanel" id="panel-1" aria-labelledby="tab-1" tabindex="0" hidden>
+      <div class="caption">
+        <h2>Fit arbitrary equations</h2>
+        <p>Combine multiple predictors in a nonlinear Python expression.</p>
+        <div class="alternative">
+          <p>Or import a list of equations from <a href="domains.html#symbolic-equations-and-search-templates">PySR</a></p>
+          <pre>models = af.EquationLibrary.from_pysr(
+    search.equations_
+)</pre>
+        </div>
+        <a href="guide.html#specify-equations">Explore equation syntax →</a>
+      </div>
+      <div class="visual">
+        <div class="graph" id="surface"></div>
+        <div class="equation"><math><mi>y</mi><mo>=</mo><mi>a</mi><msup><mi>e</mi><mrow><mo>−</mo><mi>b</mi><msubsup><mi>x</mi><mn>1</mn><mn>2</mn></msubsup><mo>−</mo><mi>c</mi><msubsup><mi>x</mi><mn>2</mn><mn>2</mn></msubsup></mrow></msup></math></div>
+        <pre class="code">result = af.<b>fit</b>(<span class="break">
+    </span><i>"a*exp(-b*x_1**2 - c*x_2**2)"</i>, data<span class="break">
+</span>)</pre>
+      </div>
+    </section>
+    <section class="exhibit" role="tabpanel" id="panel-2" aria-labelledby="tab-2" tabindex="0" hidden>
+      <div class="caption">
+        <h2>Set physical limits</h2>
+        <p>Limit true predictor values to a range, exclude a gap or define your own domain.</p>
+        <a href="domains.html">Explore physical limits →</a>
+      </div>
+      <div class="visual">
+        <div class="limits">
+          <div>
+            <strong>constraints</strong><div id="limit-0"></div>
+            <math><mn>0</mn><mo>≤</mo><mi>x</mi><mo>≤</mo><mn>1</mn></math>
+            <small>Allowed interval</small>
+          </div>
+          <div>
+            <strong>exclude</strong><div id="limit-1"></div>
+            <math><mi>x</mi><mo>∉</mo><mo>(</mo><mn>0.4</mn><mo>,</mo><mn>0.6</mn><mo>)</mo></math>
+            <small>Excluded gap</small>
+          </div>
+          <div>
+            <strong>domain</strong><div id="limit-2"></div>
+            <math><msubsup><mi>x</mi><mn>1</mn><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>x</mi><mn>2</mn><mn>2</mn></msubsup><mo>&lt;</mo><mn>1</mn></math>
+            <small>User-defined domain</small>
+          </div>
+        </div>
+        <pre class="code" aria-label="Examples of separate fit arguments"><b>constraints</b>={<i>"x"</i>: (0, 1)},
+<b>exclude</b>={<i>"x"</i>: [(0.4, 0.6)]},
+<b>domain</b>=lambda x: <span class="break">(
+    </span>x[<i>"x_1"</i>]**2 + x[<i>"x_2"</i>]**2 &lt; 1<span class="break">)</span></pre>
+      </div>
+    </section>
+    <section class="exhibit" role="tabpanel" id="panel-3" aria-labelledby="tab-3" tabindex="0" hidden>
+      <div class="caption">
+        <h2>Compare on your terms</h2>
+        <p>Rank by AIC, BIC, RMSE, log likelihood or a custom score. Use cross-validation to compare predictions.</p>
+        <a href="comparison.html">Explore model comparison →</a>
+      </div>
+      <div class="visual">
+        <div class="graph" id="frontier"></div>
+        <pre class="code">fits = models.<b>fit</b>(data, cv=5)
+fits.<b>rank</b>(<i>"bic"</i>)
+fits.<b>pareto_front</b>(<i>"cv_rmse"</i>)
+fits.<b>rank</b>(<b>lambda</b> r: r.stats[<i>"rmse"</i>]
+                    + 0.01*r.complexity)</pre>
+      </div>
+    </section>
+    <section class="exhibit" role="tabpanel" id="panel-4" aria-labelledby="tab-4" tabindex="0" hidden>
+      <div class="caption">
+        <h2>Did the fit converge?</h2>
+        <p>AstraFit checks the optimizer’s status and gradient. If a second attempt still fails to converge, the fit summary warns you.</p>
+        <a href="guide.html#when-a-fit-needs-a-closer-check">Read the diagnostics →</a>
+      </div>
+      <div class="visual">
+        <div class="diagnostics">
+          <div><div id="check-0" aria-hidden="true"></div><div>
+            <strong>Retry</strong><p>If the optimizer fails, AstraFit tries again.</p>
+          </div></div>
+          <div><div id="check-1" aria-hidden="true"></div><div>
+            <strong>Warn</strong><p>The summary flags unreliable standard errors.</p>
+          </div></div>
+          <div><div id="check-2" aria-hidden="true"></div><div>
+            <strong>Recommend</strong><p>For curved equations, AstraFit can suggest a check with quadrature.</p>
+          </div></div>
+        </div>
+        <pre class="code"><b>print</b>(result.converged)
+<b>print</b>(result.diagnostics[<i>"warnings"</i>])</pre>
+      </div>
+    </section>
+    <section class="exhibit" role="tabpanel" id="panel-5" aria-labelledby="tab-5" tabindex="0" hidden>
+      <div class="caption">
+        <h2>Fit on an NVIDIA GPU</h2>
+        <p>With CUDA-enabled PyTorch, one argument moves the fit to your GPU. The speedup grows with the dataset in this nonlinear example.</p>
+        <a href="api.html#cpu-and-nvidia-cuda">Set up CUDA →</a>
+      </div>
+      <div class="visual">
+        <div class="speed">
+          <h3>GPU speedup</h3>
+          <div class="factors">
+            <div><b>8.5<small>×</small></b>≈200 data points</div>
+            <div><b>43<small>×</small></b>≈1,000 data points</div>
+          </div>
+          <p>Nonlinear fit · A100 vs. one CPU thread</p>
+        </div>
+        <pre class="code">result = af.<b>fit</b>(equation, data,<span class="break">
+                </span> device=<i>"cuda"</i>)</pre>
+      </div>
+    </section>
+  </section>
+  <section id="examples">
+    <div class="introduction">
+      <h2>Your first fit</h2>
+      <div class="firstlinks">
+        <a href="examples/synthetic_data.csv" download>Example CSV ↓</a>
+        <a class="go" href="builder.html">Open in Fit Builder <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></a>
+      </div>
+    </div>
+    <p class="preamble">Estimate four coefficients and the intrinsic scatter from 240 simulated observations. The true fraction <i>x</i>₃ lies between 0 and 1, and <i>c</i> is nonnegative.</p>
+    <div class="firstgrid">
+      <div class="write">
+        <div class="barhead"><h3>Fit the equation</h3><button type="button" data-copy="python"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="1"/><path d="M15 5V3H3v12h2"/></svg> Copy code</button></div>
+        <div class="relation"><math><msub><mi>μ</mi><mi>y</mi></msub><mo>=</mo><mo>(</mo><mi>a</mi><mo>+</mo><mi>b</mi><msub><mi>x</mi><mn>1</mn></msub><mo>)</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>c</mi><msubsup><mi>x</mi><mn>2</mn><mn>2</mn></msubsup></mrow></msup><mo>+</mo><mi>d</mi><msub><mi>x</mi><mn>3</mn></msub></math></div>
+        <pre id="python" tabindex="0"><b>import</b> astrafit <b>as</b> af
+<b>import</b> pandas <b>as</b> pd
+
+data = pd.read_csv(
+    <i>"https://zehaojin.github.io/AstraFit/"</i>
+    <i>"examples/synthetic_data.csv"</i>
+)
+result = af.fit(
+    <i>"(a + b*x_1) * exp(-c*x_2**2) + d*x_3"</i>,
+    data,
+    constraints={<i>"x_3"</i>: (0, 1)},
+    bounds={<i>"c"</i>: (0, <b>None</b>)},
+    integration=<i>"quadrature"</i>,
+)
+<b>print</b>(result.summary())</pre>
+      </div>
+      <div class="read">
+        <div class="barhead"><h3>Fit results</h3><span>✓ Converged</span></div>
+        <p>Fitted mean</p>
+        <div class="relation"><math><msub><mover><mi>μ</mi><mo>^</mo></mover><mi>y</mi></msub><mo>=</mo><mo>(</mo><mn>1.502</mn><mo>+</mo><mn>0.962</mn><msub><mi>x</mi><mn>1</mn></msub><mo>)</mo><msup><mi>e</mi><mrow><mo>−</mo><mn>0.842</mn><msubsup><mi>x</mi><mn>2</mn><mn>2</mn></msubsup></mrow></msup><mo>+</mo><mn>1.618</mn><msub><mi>x</mi><mn>3</mn></msub></math></div>
+        <p>Simulated mean</p>
+        <div class="relation"><math><msub><mi>μ</mi><mi>y</mi></msub><mo>=</mo><mo>(</mo><mn>1.500</mn><mo>+</mo><mn>1.000</mn><msub><mi>x</mi><mn>1</mn></msub><mo>)</mo><msup><mi>e</mi><mrow><mo>−</mo><mn>0.800</mn><msubsup><mi>x</mi><mn>2</mn><mn>2</mn></msubsup></mrow></msup><mo>+</mo><mn>1.600</mn><msub><mi>x</mi><mn>3</mn></msub></math></div>
+        <table class="estimates">
+          <thead><tr><th>Parameter</th><th>True</th><th>Fit (MAP)</th><th>Local SE</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">a</th><td>1.500</td><td>1.502</td><td>0.034</td></tr>
+            <tr><th scope="row">b</th><td>1.000</td><td>0.962</td><td>0.035</td></tr>
+            <tr><th scope="row">c</th><td>0.800</td><td>0.842</td><td>0.037</td></tr>
+            <tr><th scope="row">d</th><td>1.600</td><td>1.618</td><td>0.049</td></tr>
+            <tr><th scope="row">Intrinsic scatter</th><td>0.120</td><td>0.110</td><td>0.015</td></tr>
+          </tbody>
+        </table>
+        <p class="accuracy">RMSE <b>0.193</b> &nbsp;·&nbsp; AIC <b>−102.03</b> &nbsp;·&nbsp; BIC <b>−84.63</b></p>
+      </div>
+    </div>
+    <section class="summary-output" aria-labelledby="full-summary">
+      <h3 id="full-summary">Full output of <code>result.summary()</code></h3>
+      <pre tabindex="0"><span>AstraFit MAP | y = 1.61795177496262*x_3 + (0.962304952368956*x_1 + 1.50158254295043)*exp(-0.842388125782373*x_2**2)</span>
+240 observations  |  converged = True
+Parameter                         MAP    Local SE ML (AIC/BIC)
+a                             1.50158   0.0343055     1.50046
+b                            0.962305   0.0354486    0.962497
+c                            0.842388   0.0366079    0.843722
+d                             1.61795   0.0485919      1.6199
+intrinsic_scatter            0.109722   0.0149945    0.106947
+RMSE = 0.193359   Mean negative log likelihood = -0.23363
+AIC (ML) = -102.033   BIC (ML) = -84.6295   Log evidence (Laplace) = 30.5605
+<span>Warning: The predictor population does not condition on exact covariates x_1. If they inform noisy predictors, compare population='joint' or a calibrated joint mixture.</span></pre>
+    </section>
+    <details class="warning">
+      <summary>Why is there a warning about <code>x_1</code>?</summary>
+      The model assumes that the true values of <code>x_2</code> and <code>x_3</code> have the same joint distribution at both settings of <code>x_1</code>. The simulation assigns <code>x_1</code> independently, so that assumption holds here.
+    </details>
+  </section>
+</main>
+<footer class="colophon">
+  <span>AstraFit &nbsp;·&nbsp; {{version}} &nbsp; / &nbsp; Python 3.10+</span>
+  <a href="guide.html#citation">Cite AstraFit</a>
+  <a href="https://github.com/ZehaoJin/AstraFit">GitHub ↗</a>
+  <a href="https://pypi.org/project/astrafit/">PyPI ↗</a>
+  <a href="#top">Top ↑</a>
+</footer>
+<dialog id="film" aria-label="AstraFit walkthrough">
+  <div><strong>The nonlinear fit</strong><button type="button" id="close-film">Close ×</button></div>
+  <video src="docs/assets/astrafit-walkthrough.mp4" controls playsinline preload="none" aria-label="AstraFit nonlinear regression walkthrough"></video>
+</dialog>
+<div id="copy-status" role="status"></div>

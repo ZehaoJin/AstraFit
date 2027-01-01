@@ -1,10 +1,20 @@
 # Observational data
 
+Consider a catalog of sources with a measured predictor and a response such as flux. What exactly did the instrument report?
+
+| Situation | Choice |
+|---|---|
+| A flux is below a detection threshold | Keep the threshold and flag the row with [`censoring`](#limits-on-measured-responses). |
+| A small fraction of sources may have larger intrinsic deviations | Model a [second scatter scale](#robust-intrinsic-scatter). |
+| A separate calibration identifies distinct predictor populations | Specify a [Gaussian mixture](#calibrated-predictor-mixtures). |
+| A predictor must be positive or lie in a prescribed range | Apply a [physical limit](domains.md#physical-support-for-true-predictors). |
+
 ## Limits on measured responses
 
 A row may report a measurement or a known threshold. Supply a column
 name or a one-dimensional array of status labels with `censoring=`.
 The response column always contains a finite value in response units.
+For instance, an upper limit of 0.3 belongs in a row with `y=0.3` and `status="upper"`. Entering zero as a detection would give that row a different likelihood.
 
 | Status | Value in response column | Likelihood given predictors |
 |---|---|---|

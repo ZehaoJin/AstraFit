@@ -5,13 +5,13 @@
   </picture>
 </p>
 
-AstraFit fits and compares **linear and nonlinear equations** when both predictors and responses have measurement errors. It estimates intrinsic scatter, handles asymmetric uncertainties and lets you constrain the true predictor values. Fits run on CPU or NVIDIA CUDA.
+Use AstraFit to estimate coefficients and intrinsic scatter for one continuous response and one or more predictors. This guide follows a nonlinear fit from a CSV file to predictions for a new observation.
 
-[Watch the walkthrough (MP4, 40 seconds)](docs/assets/astrafit-walkthrough.mp4) · [Try the notebook](examples/getting_started.ipynb) · [Build a fit offline](website/README.md)
+[Watch the walkthrough (MP4, 40 seconds)](docs/assets/astrafit-walkthrough.mp4) · [Try the notebook](examples/getting_started.ipynb) · [Download the CSV](examples/synthetic_data.csv)
 
 ### Contents
 
-[Install](#install) · [Specify Equations](#specify-equations) · [Load Data](#load-data) · [Fitting](#fitting) · [Get Fitting Results](#get-fitting-results) · [Rate Models](#rate-models) · [Resources](#resources) · [Citation](#citation)
+[Install](#install) · [Your first fit](#your-first-fit) · [Specify equations](#specify-equations) · [Load data](#load-data) · [Fitting](#fitting) · [Get fitting results](#get-fitting-results) · [Rate models](#rate-models) · [Resources](#resources) · [Citation](#citation)
 
 ## Install
 
@@ -25,7 +25,35 @@ python -m pip install astrafit
 - **Example notebook.** Save the [notebook](examples/getting_started.ipynb) and [sample CSV](examples/synthetic_data.csv) in the same folder. Open the notebook in Jupyter with AstraFit and Matplotlib installed.
 - **From source.** Run `python -m pip install .` from the root of a checkout or unpacked source distribution.
 
-## Specify Equations
+## Your first fit
+
+The sample has 240 observations of a response $y$. One predictor is binary, one sets the shape of a peak, and one is a fraction. Can we recover the four coefficients and the intrinsic scatter from noisy measurements?
+
+Run this block as a script or in one notebook cell. For offline use, save the [sample CSV](examples/synthetic_data.csv) in your working directory and replace the URL with `"synthetic_data.csv"`.
+
+```python
+import astrafit as af
+import pandas as pd
+
+url = "https://zehaojin.github.io/AstraFit/examples/synthetic_data.csv"
+data = pd.read_csv(url)
+equation = "(a + b*x_1) * exp(-c*x_2**2) + d*x_3"
+
+result = af.fit(
+    equation, data,
+    constraints={"x_3": (0, 1)},
+    bounds={"c": (0, None)},
+    integration="quadrature",
+)
+print(result.summary())
+```
+
+Look for `converged = True`, an estimate of about **0.962** for $b$ and **0.110** for the intrinsic scatter. The [warning about `x_1`](#when-one-predictor-is-exact) asks you to check how the data were collected.
+
+- **Using your own CSV?** Choose the [equation](#specify-equations), then match the [measurement columns](#load-data).
+- **Already have a fit?** Inspect the [estimates and warnings](#get-fitting-results) or [compare equations](#rate-models).
+
+## Specify equations
 
 Write the right-hand side of the relation as a Python string. The example fits four coefficients and estimates the intrinsic scatter in $y$.
 
@@ -49,9 +77,24 @@ raw = "(2*a + 2*b*x_1)/2 * exp(-c*x_2*x_2) + d*x_3"
 print(af.simplify(raw))
 ```
 
-## Load Data
+### Use your own column names
 
-The [sample CSV](examples/synthetic_data.csv) contains 240 observations [simulated](examples/generate_data.py) with an intrinsic scatter of 0.12.
+Suppose your table has columns `mass`, `age` and `radius`. Pass the response name separately and declare the coefficients to catch spelling mistakes in the predictors.
+
+```python
+model = af.Model(
+    "a + b*mass + c*age",
+    target="radius",
+    parameters=["a", "b", "c"],
+    strict_names=True,
+)
+```
+
+Calling `model.fit(catalog)` fits that equation to a table named `catalog`. For a list of candidate equations, see [importing a symbolic search](docs/domains.md#symbolic-equations-and-search-templates).
+
+## Load data
+
+The [sample CSV](examples/synthetic_data.csv) contains 240 observations [simulated](examples/generate_data.py) with an intrinsic scatter of 0.12. The [statistical model](docs/method.md#where-the-spread-comes-from) explains how uncertainty in a predictor also contributes to the spread in the measured response.
 
 ```python
 import pandas as pd
@@ -60,10 +103,18 @@ data = pd.read_csv(
     "https://zehaojin.github.io/AstraFit/"
     "examples/synthetic_data.csv"
 )
-print(data.head())
 ```
 
 To work offline, save the CSV in your working directory and use `pd.read_csv("synthetic_data.csv")`. From the repository root, use `pd.read_csv("examples/synthetic_data.csv")`.
+
+Here are the first three rows of the columns used in the fit, rounded to three decimals.
+
+```text
+y      y_std_minus y_std_plus x_1 x_2    x_2_std x_3   x_3_std_minus x_3_std_plus
+0.999  0.100       0.050      0    1.672 0.084   0.416 0.050         0.112
+3.079  0.100       0.050      1   -0.219 0.087   0.307 0.064         0.099
+1.547  0.100       0.050      1   -1.031 0.074   0.251 0.065         0.103
+```
 
 | Variable | Measurement error | CSV columns |
 |---|---|---|
@@ -88,6 +139,8 @@ For each data point, a complete `_std_minus` and `_std_plus` pair overrides `_st
 You can also build a DataFrame with [`af.from_arrays(X, y)`](docs/api.md#inputs) or pass uncertainties directly to `af.fit()` with `errors=`.
 
 ### When one predictor is exact
+
+In the sample, `x_1` is a binary predictor with no measurement error. The warning asks whether the **true values of `x_2` and `x_3`** have different joint distributions at the two settings of `x_1`. The default model assumes the same distribution for both. The simulation assigns `x_1` independently, so this assumption holds here.
 
 Suppose `x` is noisy and `w` is exact. By default the model estimates the
 distribution of true `x` without using `w`. If the two are correlated, this
@@ -135,7 +188,7 @@ You can combine three rules in the original units of your predictors. Each possi
 
 With this gap, an uncertain reading of 0.5 stays in the fit. An exact value of 0.5 raises an error. The two endpoints remain eligible.
 
-The animation combines all three rules in this separate example. The notebook fit above uses only the first rule and a coefficient bound.
+This separate model combines all three rules. The notebook fit uses only the first rule and a coefficient bound.
 
 ```python
 def allowed(x):
@@ -152,7 +205,7 @@ restricted = af.Model(
 
 Use the same keywords in `af.fit()` or generate the function in the [fit builder](website/README.md). It must return one Boolean per candidate point, on the same PyTorch device. For a complete fit with its own simulated data, run [physical_domain.py](examples/physical_domain.py). See the [domain guide](docs/domains.md#numerical-checks) for accuracy checks.
 
-## Get Fitting Results
+## Get fitting results
 
 ```python
 print(result.summary())
@@ -178,11 +231,15 @@ Review `af.FitWarning` and `result.summary()` before
 interpreting coefficients. The summary distinguishes the fitted equation
 from the maximum-likelihood estimates used for AIC and BIC.
 
-In this example `x_1` is an independently assigned binary setting. It enters
-the equation as an exact covariate. The warning about conditioning on exact
-inputs is a prompt to check that design assumption. If an exact measurement
-informs a noisy predictor, compare scientifically plausible models for their
-[joint population](docs/observation.md).
+Start by checking whether the optimizer converged. A failed attempt triggers a retry. If the summary still reports `converged = False`, review the starting values, parameter scales and bounds before interpreting any errors.
+
+```python
+print(result.converged)
+for message in result.diagnostics["warnings"]:
+    print(message)
+```
+
+A converged fit can still carry warnings about the model. The sample illustrates [one exact predictor](#when-one-predictor-is-exact). Here are other common checks.
 
 - **Units and origin.** For a trend in calendar years, a default prior on
   the intercept refers to year zero. Center time on a meaningful date and
@@ -205,6 +262,8 @@ informs a noisy predictor, compare scientifically plausible models for their
   after MAP. Supply plausible alternatives with `mode_starts` and inspect
   [chain occupancy and switches](docs/sampling.md) before using intervals.
 
+### Use the fitted result
+
 | Result | Python |
 |---|---|
 | Convergence and warnings | `result.converged`, `result.diagnostics["warnings"]` |
@@ -219,7 +278,9 @@ informs a noisy predictor, compare scientifically plausible models for their
 
 The [notebook](examples/getting_started.ipynb) plots the predicted mean against `data["y_true"]`, the simulated response before measurement noise. AstraFit ignores that column during fitting.
 
-For predictions at new inputs, supply their measurement errors.
+### Predict a new observation
+
+Supply the new predictor measurements and their uncertainties. The example uses the same binary setting, symmetric error on `x_2` and asymmetric error on `x_3` as the fit.
 
 ```python
 new = {"x_1": [1], "x_2": [0.5], "x_3": [0.4]}
@@ -227,7 +288,13 @@ forecast = result.predict(new, errors={"x_2": 0.07, "x_3": (0.05, 0.10)})
 print(forecast[["true_mean", "measured_mean", "measured_sd"]])
 ```
 
-## Rate Models
+| True mean | Measured mean | Measured SD |
+|---:|---:|---:|
+| 2.717 | 2.717 | 0.201 |
+
+Here `true_mean` averages the equation over plausible true predictors. The reported `measured_sd` includes intrinsic scatter and predictor uncertainty. Supply an error for `y` as well to include measurement noise from a future observation. For intervals that also include coefficient uncertainty, see [posterior prediction](docs/sampling.md#draw-summaries-and-predictions).
+
+## Rate models
 
 Compare the exponential relation with a quadratic alternative. Three-fold cross-validation tests both equations on the same held-out rows.
 

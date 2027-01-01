@@ -3,6 +3,14 @@
   <aside class="guide-outline" id="lesson-list" aria-label="Interactive guide">
     <div class="outline-head">Interactive guide</div>
     <div id="chapters"></div>
+    <div class="chapter reference-links">
+      <h2>Technical reference</h2>
+      <div class="chapter-links">
+        <a href="#measurements">Code walkthrough</a>
+        <a href="options.html">Options &amp; defaults</a>
+        <a href="decisions.html">Automatic decisions</a>
+      </div>
+    </div>
   </aside>
   <div class="guide-body">
     <div class="guide-tools">
@@ -18,26 +26,39 @@
     <div id="guide-lessons">
       <div data-chapter="Statistical model">
         <section id="start" data-short="Measurement error &amp; intrinsic scatter" data-trace="measurements" data-rule="input-rules" data-fields="task curve x y rho censored fixedScatter outlierProb outlierRatio" data-search="Choose settings. Measurement errors, measurement formats, correlated uncertainties, outliers, upper limits, censoring, non-detections.">
-          <h1>Measurement error and intrinsic scatter</h1>
-          <p>64 simulated objects follow <span class="formula">y = 2x + 1</span>. Change the errors or scatter and compare the slopes.</p>
+          <h1>Measurement errors and intrinsic scatter</h1>
+          <p>Two galaxies with the same stellar mass can have different radii. How much of the spread is real, and how much comes from measurement errors?</p>
+          <p class="try-it">The 64 simulated objects below follow <span class="formula">y = 2x + 1</span> on average. Reduce the error in <i>x</i> to zero, then switch to <b>True positions</b> to see the scatter that remains.</p>
           <div data-lab="measurement"></div>
           <div class="explain">
-            <h3>What spreads the points apart?</h3>
-            <p>Galaxies of the same stellar mass can have different radii. That real variation is <b>intrinsic scatter</b>. <b>Measurement error</b> is the extra uncertainty in each observed mass and radius.</p>
+            <h3>Where does the spread come from?</h3>
+            <p><b>Intrinsic scatter</b> describes how much the true response varies at a fixed true predictor value. <b>Measurement error</b> describes uncertainty in the observed value of each quantity.</p>
             <p>A residual is a point’s y value minus the value predicted by the line. Compare the horizontal spread before and after measurement. The labels give the sample standard deviation (SD).</p>
             <div class="residual-plot" data-residuals></div>
             <p class="technical">Call the intrinsic deviation <span class="formula">r<sub>int</sub></span> and the measurement errors δx and δy. A one-unit increase in measured x raises the predicted y by two. That reduces the residual by two.</p>
             <div class="variance-formula">r = y − (2x + 1) = r<sub>int</sub> + δy − 2δx</div>
             <div class="variance-note" data-variance></div>
-            <p>Ordinary least squares treats x as exact. Extra horizontal spread can make the slope look shallower. AstraFit averages over plausible true inputs for each object and estimates the intrinsic scatter along with the line. <a href="#score">Explore the likelihood</a>.</p>
+            <details class="slope-note">
+              <summary>Why can the least squares fit look shallower?</summary>
+              <p>Ordinary least squares treats the predictor <i>x</i> as exact. With independent, zero-mean errors of constant variance, measurement error increases the variance of <i>x</i> without increasing its covariance with <i>y</i>.</p>
+              <p>For a linear relation with true slope β, true predictor <i>t</i> and measurement error variance σ<sub>x</sub>², the population slope of the measured data is</p>
+              <math display="block">
+                <msub><mi>β</mi><mtext>OLS</mtext></msub><mo>=</mo><mi>β</mi>
+                <mfrac><mrow><mi>Var</mi><mo>(</mo><mi>t</mi><mo>)</mo></mrow>
+                  <mrow><mi>Var</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>+</mo>
+                  <msubsup><mi>σ</mi><mi>x</mi><mn>2</mn></msubsup></mrow></mfrac><mo>.</mo>
+              </math>
+              <p>Positive error variance brings this slope closer to zero. AstraFit averages over plausible true predictor values for each object and estimates the intrinsic scatter along with the line. <a href="#score">Explore the likelihood</a>.</p>
+            </details>
             <div class="tail-example" data-outliers></div>
             <div data-limits></div>
           </div>
           <div class="reproduce" tabindex="-1">
-            <h2>Reproduce the selected fit</h2>
+            <h2>Prepare the CSV</h2>
             <p>These are the first five rows of the 64 measurements in the plot. Change the experiment to update the table and Python code.</p>
             <div class="data-preview" data-preview tabindex="0" role="region" aria-label="First five CSV rows"></div>
             <p data-columns></p>
+            <h3>Reproduce the fit in Python</h3>
             <div class="snippet"><pre tabindex="0"><code data-python></code></pre></div>
             <div class="rep-actions">
               <a data-download download="data.csv">Download data.csv</a>
@@ -52,7 +73,7 @@
         </section>
 
         <section id="population" data-short="Predictor population &amp; constraints" data-trace="predictors" data-rule="prior-rules" data-fields="population limit latent">
-          <h1>Which true inputs are plausible?</h1>
+          <h1>Predictor populations and physical limits</h1>
           <p>A noisy measurement can put 104% of a galaxy’s light in its bulge. The true fraction must lie between 0 and 1. Switch that restriction off, then narrow the spread of fractions in the population. How does the inferred mean change?</p>
           <div data-lab="population"></div>
           <p>If an exact input helps predict a noisy one, compare slopes with <code>population="joint"</code> where a joint Gaussian is plausible. For skewed readings, check the measurement errors and try a calibrated mixture. Observed skewness alone cannot identify the true input distribution.</p>
@@ -64,7 +85,7 @@
 
       <div data-chapter="Fitting methodology">
         <section id="score" data-short="Likelihood &amp; marginalization" data-trace="likelihood" data-rule="routing">
-          <h1>How does one observation constrain a line?</h1>
+          <h1>Likelihood and marginalization</h1>
           <p>The top curve shows which true inputs (ξ) are plausible given the measured x. The middle curve shows how well each would explain the measured y for a trial slope. Adjust the slope to bring the two peaks closer together.</p>
           <div data-lab="likelihood"></div>
           <p>Multiply the two curves to get the bottom curve. Its area measures how well this slope explains y given x. Averaging over all plausible true inputs this way is called <b>marginalization</b>. AstraFit combines evidence from all the objects to fit the line.</p>
@@ -73,17 +94,17 @@
         </section>
 
         <section id="estimation" data-short="Parameter estimation &amp; priors" data-trace="optimizer" data-rule="prior-rules" data-fields="estimator aFixed aMin aMax aPriorMean aPriorSD scatterPrior scatterMedian scatterLogSD sensitivity">
-          <h1>How strongly does a prior affect the estimate?</h1>
+          <h1>How priors affect a fit</h1>
           <p>Suppose an earlier study suggests a slope near 1.35. The purple curve represents this prior knowledge. Start with four objects, then include all 64. Watch how the fitted slope changes when you combine the prior with the new data.</p>
           <div data-lab="estimation"></div>
-          <p>The orange peak gives the <b>maximum likelihood (ML)</b> estimate from the observations. Weighting the likelihood by the prior gives the posterior. Its peak, in teal, gives the <b>maximum a posteriori (MAP)</b> estimate. Try different plausible priors to see whether your conclusion depends on that choice.</p>
+          <p>The orange peak gives the <b>maximum likelihood (ML)</b> estimate from the observations. Weighting the likelihood by the prior gives the posterior. Its peak, in blue, gives the <b>maximum a posteriori (MAP)</b> estimate. Try different plausible priors to see whether your conclusion depends on that choice.</p>
           <p>For a trend over calendar years, the intercept describes year zero. Try centering the years on a meaningful date and set an intercept prior for that date. Compare the MAP and ML predictions at the same years before drawing conclusions.</p>
           <p class="technical">Here only the slope is unknown. The intercept is 1, x is exact and the response variance is 0.35² + 0.20². With Gaussian errors and a normal prior, MAP is a precision-weighted average of the ML estimate and the prior mean. Each weight is the reciprocal of the corresponding variance.</p>
           <p class="technical">AstraFit defaults to MAP with coefficient priors centered at zero and SD 10. The default <a href="scatter-priors.html">lognormal scatter prior</a> has median 0.4 in y units and log SD 1. A coefficient bound restricts all candidate solutions. A fixed value removes a free parameter. A starting value only initializes a search and may change during prefit.</p>
         </section>
 
         <section id="integrate" data-short="Numerical methods" data-trace="optimizer" data-rule="routing" data-fields="integration samples starts aInitial maxIter seed device checkIntegration" data-search="Uncertain inputs. Tangent approximation, quadrature samples, convergence and optimization.">
-          <h1>When does a local approximation break down?</h1>
+          <h1>Checking a nonlinear approximation</h1>
           <p>AstraFit can approximate a curve by a straight line tangent to it at the measured x. Increase the curvature or the x uncertainty. How far apart are the average predictions from the tangent and the curve?</p>
           <div data-lab="numerical"></div>
           <p>The default tangent method is exact for a line. Even small local errors can add up for curves. Use <code>check_integration(integration="auto")</code> to compare scores at fixed parameters with adaptive integration when eligible or direct quadrature otherwise. Then refit and compare the change in each estimate with its uncertainty.</p>
@@ -94,7 +115,7 @@
 
       <div data-chapter="Results &amp; assessment">
         <section id="read-fit" data-short="Parameter estimates &amp; uncertainties" data-trace="results" data-rule="warning-rules" data-fields="summary latex uncertainty level" data-search="Parameter uncertainty. Standard errors, covariance and posterior sampling.">
-          <h1>How well does the fit constrain each parameter?</h1>
+          <h1>Estimates and uncertainties</h1>
           <p>All three fits to the 64 objects converged. At x errors of 0.4 and 0.9 the fit warns that intrinsic scatter may be hard to resolve. Each dot marks an estimate, and the dashed lines mark the true values. As x gets noisier, compare the size of each error bar with the estimate itself.</p>
           <div data-lab="estimates"></div>
           <p>Convergence tells you how the search ended. It cannot tell you how tightly the data constrain every parameter. On real data, inspect warnings, compare plausible priors and examine uncertainty near physical boundaries.</p>
@@ -103,7 +124,7 @@
         </section>
 
         <section id="predictions" data-short="Predictions" data-trace="predict" data-rule="sampling-rules" data-fields="predict intervalKind">
-          <h1>What will the next observation tell us?</h1>
+          <h1>Predicting a new observation</h1>
           <p>At a given stellar mass, you might want the average galaxy radius, the true radius of one galaxy, or the radius a telescope will measure. In the simulated example, increase the error of the future measurement. Which prediction changes?</p>
           <div data-lab="predictions"></div>
           <p>Choose the quantity that matches your scientific claim. A band for the mean relation can be narrow even when individual observations cover a wide range.</p>
@@ -112,7 +133,7 @@
         </section>
 
         <section id="check" data-short="Diagnostics &amp; model comparison" data-trace="compare" data-rule="validation-rules" data-fields="diagnostics residualPlot cv stats" data-search="Check a fit. Diagnostics and cross-validation.">
-          <h1>Which equation predicts new objects better?</h1>
+          <h1>Comparing predictions on new data</h1>
           <p>In this example, each equation is fitted to 160 objects and tested on 80 others. Three rounds give every object a turn in the test set. Switch equations and look for a pattern in the prediction errors. Does object 14 tell the same story as the full sample?</p>
           <div data-lab="assessment"></div>
           <p>Look for systematic residuals, then compare scores on identical test data. Keep repeated measurements of the same object together if you plan to predict new objects. For forecasts, test on later observations.</p>
@@ -134,14 +155,14 @@
     <div id="fit-snapshot"></div>
     <div class="fit-actions">
       <button id="view-code">View Python code</button>
-      <a id="open-builder" href="index.html">Open Fit Builder →</a>
+      <a id="open-builder" href="builder.html">Open Fit Builder →</a>
     </div>
     <button id="fit-reset">Reset settings</button>
     </div>
   </dialog>
   <dialog id="code-view" aria-labelledby="code-title">
     <div class="fit-head"><h2 id="code-title">Python for my fit</h2><button data-close aria-label="Close code preview">Close ×</button></div>
-    <p>Run the script beside <code>data.csv</code> with <a href="guide.html#install">AstraFit installed</a>. Edit your file path and column names in the <a data-builder href="index.html">Fit Builder</a>.</p>
+    <p>Run the script beside <code>data.csv</code> with <a href="guide.html#install">AstraFit installed</a>. Edit your file path and column names in the <a data-builder href="builder.html">Fit Builder</a>.</p>
     <div id="preview-host"></div>
   </dialog>
 </main>

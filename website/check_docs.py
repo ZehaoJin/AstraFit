@@ -28,7 +28,7 @@ sources = {"guide": lib / "GUIDE.md", "benchmarks": lib / "benchmarks/README.md"
 if (lib / "CHANGELOG.md").exists():
     sources["changelog"] = lib / "CHANGELOG.md"
 inside = {"flow.html", "options.html", "decisions.html"}
-assert set(pages) == {slug + ".html" for slug in sources} | {"index.html"} | inside
+assert set(pages) == {slug + ".html" for slug in sources} | {"index.html", "builder.html"} | inside
 index = json.loads(
     (dist / "search-index.js")
     .read_text(encoding="utf8")
@@ -81,17 +81,61 @@ def check_notebook(page):
 
 assert len({s["url"] for s in index}) == len(index)
 assert {s["url"].split("#")[0] for s in index} == set(pages)
+home = pages["index.html"]
+assert home.select_one("body.home#top #examples")
+assert home.select_one('head script[defer][src="home.js"]')
+assert "{{measurement}}" not in str(home) and "{{version}}" not in str(home)
+assert home.select_one('#examples a[href="builder.html"]')
+ast.parse(home.select_one("#python").get_text())
+summary = home.select_one("#examples .summary-output pre")
+assert "Warning:" in summary.get_text() and not summary.find_parent("details")
+assert summary.find_next("details") == home.select_one("#examples details.warning")
+assert "x_1" in summary.find_next("summary").get_text()
+features = home.select('#features[role="tablist"] button[role="tab"]')
+panels = home.select('main [role="tabpanel"]')
+assert len(features) == len(panels) == 6
+for i, (tab, panel) in enumerate(zip(features, panels, strict=True)):
+    assert tab["aria-controls"] == panel["id"] and panel["aria-labelledby"] == tab["id"]
+    assert tab["aria-selected"] == ("true" if i == 0 else "false")
+    assert tab["tabindex"] == ("0" if i == 0 else "-1") and panel.has_attr("hidden") == (i != 0)
+assert panels[0].h2.get_text(strip=True) == "Recover the trend"
+assert [tag.get_text(strip=True) for tag in panels[0].select(".key span")] == [
+    "True slope", "Least squares fit", "AstraFit"
+]
+assert pages["guide.html"].select_one('article a[href="builder.html"]')
+assert pages["flow.html"].select_one('#open-builder[href="builder.html"]')
+for asset in ("theme.css", "home.css", "home.js"):
+    assert (dist / asset).read_bytes() == (root / "static" / asset).read_bytes(), asset
 assert all(
     pages["guide.html"].select_one(f'a[href="{slug}.html"]') for slug in sources if slug != "guide"
 )
 for s in index:
     check_target("", s["url"])
 for page, doc in pages.items():
+    css = [link["href"] for link in doc.select('link[rel="stylesheet"]')]
+    section = "chapters.css" if page in inside else {
+        "index.html": "home.css", "builder.html": "builder.css",
+    }.get(page)
+    ending = ["theme.css", section] if section else ["theme.css"]
+    assert css[0] == "style.css" and css[-len(ending):] == ending, page
+    assert bool(doc.select_one("head script#legacy-builder")) == (page == "index.html"), page
+    assert doc.select_one('nav a.brand[href="index.html#top"]') and doc.select_one('nav a.build[href="builder.html"]')
+    assert not doc.select('a[href="index.html"]'), f"Use an explicit homepage anchor on {page}"
     assert doc.select_one("nav .search-open") and doc.select_one("#search-dialog")
     assert doc.select_one('nav a[href="flow.html"]')
     tabs = [a["href"] for a in doc.select("nav .tabs a")]
+    assert {"index.html#top", "guide.html", "flow.html", "method.html", "api.html"} <= set(tabs)
     active = [a["href"] for a in doc.select('nav a[aria-current="page"]')]
-    assert active == (["flow.html"] if page in inside else [page] if page in tabs else []), page
+    current = "flow.html" if page in inside else "index.html#top" if page == "index.html" else page
+    if doc.select_one("main.docs"):
+        chapter = doc.select_one('.book a[aria-current="page"]')
+        assert chapter and chapter["href"] == page, page
+        assert {a["href"] for a in doc.select(".outline a")} == {
+            "#" + h["id"] for h in doc.select("article h2[id], article h3[id]")
+        }, page
+        if page not in ("api.html", "method.html"):
+            current = "guide.html"
+    assert active == ([current] if current in tabs or page == "builder.html" else []), (page, active)
     if page in inside:
         assert doc.select_one('.guide-back[href="flow.html"]')
         assert {a["href"].split("#")[0] for a in doc.select(".inside-menu a")} == inside
@@ -123,9 +167,13 @@ assert all((lib / "examples" / item.name).is_file() or item.name == "record_less
 
 video = lib / "docs/assets/astrafit-walkthrough.mp4"
 if video.is_file():
+    assert home.select_one("button#watch")
+    assert home.select_one("dialog#film video[controls]")["src"] == video.relative_to(lib).as_posix()
     assert pages["guide.html"].select_one('article a[href="#walkthrough"]')
     player = pages["guide.html"].select_one("#walkthrough video[controls]")
     assert player is not None and (dist / player["src"]).read_bytes() == video.read_bytes()
+else:
+    assert not home.select("#watch, #film")
 
 check_notebook("examples/getting_started.ipynb")
 
@@ -184,7 +232,7 @@ for target, modules in {
         "fit-example.js", "lesson-data.js", "guide-config.js", "settings.js", "experiments.js",
         "lessons.js", "measurement.js", "inference.js", "results.js", "limits.js", "topic-examples.js", "learn.js", "flow.js",
     ],
-    "index.html": ["guide-config.js", "error-widths.js", "error-pairs.js", "builder.js"],
+    "builder.html": ["guide-config.js", "error-widths.js", "error-pairs.js", "builder.js"],
 }.items():
     assert [s["src"] for s in pages[target].select("script[src]") if s["src"] in modules] == modules
     for module in modules:
@@ -242,6 +290,15 @@ for (sigma, scale, intrinsic, split, varying, rho), case in measurements.items()
     slope = sum((u-mx)*(v-my) for u,v in zip(x,y)) / sum((u-mx)**2 for u in x)
     assert abs(case["naive"][0] - slope) < 1e-7
     assert abs(case["naive"][1] - (my - slope*mx)) < 1e-7
+
+# Compare the static illustration with the corresponding interactive experiment.
+plot = json.loads(home.select_one('script#measurements[type="application/json"]').string)
+record = measurements[.9, .2, .35, False, False, 0]
+for key in ("x", "y", "sigma", "yScale", "naive", "slope", "intercept"):
+    assert plot[key] == record[key], key
+assert [tag.get_text(strip=True) for tag in panels[0].select(".key b")] == [
+    "2.00", f'{record["naive"][0]:.2f}', f'{record["slope"]:.2f}'
+]
 
 # The summary and prediction figures reuse only the three baseline fits.
 for case in demo["cases"]:
@@ -357,8 +414,35 @@ subprocess.run(
         r"""
 const assert = require('node:assert/strict');
 const {copySnippet, searchDocs} = require('./dist/docs.js');
-const {index, samples, routes, guideFields} = JSON.parse(require('fs').readFileSync(0,'utf8'));
-const {defaults} = require('./dist/guide-config.js');
+const {index, samples, routes, guideFields, redirect} = JSON.parse(require('fs').readFileSync(0,'utf8'));
+const {defaults, url} = require('./dist/guide-config.js');
+const legacy = new (require('node:vm').Script)(redirect);
+function destination(address) {
+    const location = new URL(address);
+    let result;
+    location.replace = path => { result = path; };
+    legacy.runInNewContext({location, window: {addEventListener() {}}});
+    return result;
+}
+const site = "https://example.org/AstraFit/";
+const offline = "file:///docs/index.html";
+assert.equal(destination(site + "index.html"), "builder.html");
+assert.equal(destination("http://localhost/index.html?from=readme"), "builder.html?from=readme");
+assert.equal(destination(site + "?from=homepage"), undefined);
+for (const address of [site, site + "index.html", offline]) {
+    for (const hash of ["#top", "#examples"]) assert.equal(destination(address + hash), undefined);
+    for (const view of ["guided", "preview"]) {
+        const target = url(defaults, view);
+        assert.ok(target.startsWith("builder.html#" + view + "?"));
+        const hash = target.slice(target.indexOf("#"));
+        assert.equal(destination(address + "?v=1" + hash), "builder.html?v=1" + hash);
+    }
+    for (const {url} of index.filter(s => s.url.startsWith("builder.html#"))) {
+        assert.equal(destination(address + url.slice(url.indexOf("#"))), url);
+    }
+}
+assert.equal(destination(site), undefined);
+assert.equal(destination(offline), undefined);
 assert.deepEqual(guideFields.sort(), Object.keys(defaults).sort(), 'Each guide setting needs one topic');
 const {explainRoute} = require('./dist/decisions.js');
 for (const [key, result] of Object.entries(routes)) {
@@ -376,28 +460,30 @@ for(const section of index){
     assert.ok(searchDocs(index,section.title).some(hit=>hit.url===section.url),section.url);
 }
 for (const [query,target] of [
+    ['homepage','index.html#top'],
+    ['first fit','index.html#examples'],
     ['intrinsic scatter','guide.html#get-fitting-results'],
     ['af.from_arrays', 'api.html#inputs'],
     ['latex', 'api.html#latex-equations'],
     ['X_3_STD_PLUS', 'guide.html#load-data'],
     ['run the tests','guide.html#run-the-tests-and-examples'],
-    ['rename variables', 'index.html#variable-limits'],
-    ['coefficient bounds', 'index.html#physical-support'],
-    ['suggested csv header', 'index.html#fit-options'],
-    ['custom error columns', 'index.html#error-sources'],
-    ['predefined folds', 'index.html#fit-options'],
-    ['custom integration sample count', 'index.html#optimizer'],
-    ['correlated measurement errors', 'index.html#measurement-errors'],
-    ['fixed_scatter','index.html#fit-options'],
-    ['strict_names','index.html#fit-options'],
-    ['robust','index.html#fit-options'],
-    ['censoring','index.html#fit-options'],
-    ['half_cauchy','index.html#scatter-options'],
-    ['scatter_log_sd','index.html#scatter-options'],
-    ['posterior','index.html#intervals'],
-    ['bootstrap','index.html#intervals'],
-    ['starts','index.html#optimizer'],
-    ['fixed coefficients','index.html#coefficient-options'],
+    ['rename variables', 'builder.html#variable-limits'],
+    ['coefficient bounds', 'builder.html#physical-support'],
+    ['suggested csv header', 'builder.html#variable-limits'],
+    ['custom error columns', 'builder.html#error-sources'],
+    ['predefined folds', 'builder.html#fit-options'],
+    ['custom integration sample count', 'builder.html#optimizer'],
+    ['correlated measurement errors', 'builder.html#measurement-errors'],
+    ['fixed_scatter','builder.html#fit-options'],
+    ['strict_names','builder.html#fit-options'],
+    ['robust','builder.html#fit-options'],
+    ['censoring','builder.html#fit-options'],
+    ['half_cauchy','builder.html#scatter-options'],
+    ['scatter_log_sd','builder.html#scatter-options'],
+    ['posterior','builder.html#intervals'],
+    ['bootstrap','builder.html#intervals'],
+    ['starts','builder.html#optimizer'],
+    ['fixed coefficients','builder.html#coefficient-options'],
     ['local errors', 'method.html#estimation-and-local-errors'],
     ['_scatter_step', 'flow.html#intervals'],
     ['row likelihood', 'flow.html#likelihood'],
@@ -430,7 +516,8 @@ Object.defineProperty(globalThis,'navigator',{value:{clipboard:{writeText:s=>cop
 })().catch(err=>{console.error(err); process.exitCode=1});
 """,
     ],
-    input=json.dumps(dict(index=index, samples=samples, routes=routes, guideFields=guide_fields)),
+    input=json.dumps(dict(index=index, samples=samples, routes=routes, guideFields=guide_fields,
+                          redirect=home.select_one("head script#legacy-builder").string)),
     text=True,
     cwd=root,
     check=True,

@@ -1,8 +1,8 @@
 # AstraFit documentation and Fit Builder
 
-The interactive guide and Fit Builder run offline. If you have an offline site archive, extract it and open `index.html` for Fit Builder or `flow.html` for the guide. From a source checkout, [build the site](#maintenance) first and open those files in `website/dist/`. No web server is required. Fit Builder generates Python in your browser. Your data stays on your computer and you run the fit in Python.
+The interactive guide and Fit Builder run offline. If you have an offline site archive, extract it and open `index.html` for the homepage, `builder.html` for Fit Builder or `flow.html` for the guide. From a source checkout, [build the site](#maintenance) first and open those files in `website/dist/`. No web server is required. Fit Builder generates Python in your browser. Your data stays on your computer and you run the fit in Python.
 
-When the source includes the walkthrough MP4, open **Docs** and select **Watch the nonlinear fit** to play it offline.
+When the source includes the walkthrough MP4, select **Watch the fit** on the homepage or **Watch the walkthrough** in the user guide to play it offline.
 
 ## Interactive guide
 
@@ -16,7 +16,7 @@ The guide uses 2,280 synthetic measurement settings recorded with AstraFit 1.4.2
 
 **Configure your analysis.** The experiment controls leave your settings unchanged. Select **My fit** to review your configuration, reset it or preview the generated Python. Select a setting in the summary to edit it and choose **Apply to my fit**. Applied choices stay in this tab when the browser permits session storage. Otherwise they last until you leave the page.
 
-**Prepare your CSV and code.** Choose **Open Fit Builder** in **My fit** to set the CSV path, column names and equation. In **Fit options**, **Suggested CSV header** previews the columns the script reads. It updates when you change error sources, add a correlation column or select a fold column. Use **Apply changes to My fit** to bring compatible edits back. The guide uses preset error columns, fold counts and integration grids. If you customize these in the Builder, copy the script before leaving. Only recognized choices and numbers travel in the link.
+**Prepare your CSV and code.** Choose **Open Fit Builder** in **My fit** to set the CSV path, column names and equation. In **Variables and data**, **Suggested CSV header** previews the columns the script reads. It updates when you change error sources, add a correlation column or select a fold column. Use **Apply changes to My fit** to bring compatible edits back. The guide uses preset error columns, fold counts and integration grids. If you customize these in the Builder, copy the script before leaving. Only recognized choices and numbers travel in the link.
 
 ## Technical reference
 
@@ -28,7 +28,7 @@ In **Automatic decisions**, try **Mixed rows** and **One gap**. The first uses a
 
 ## Search and copy
 
-Choose **Search docs** in the header or press `/` outside a text field. You can also use Ctrl+K or Cmd+K. Search all guides, the changelog and the builder by topic or function name. Use the arrow keys and Enter to open a section, or Esc to close the search. The **More guides** links connect each documentation page to the other topics.
+Choose **Search** in the header or press `/` outside a text field. You can also use Ctrl+K or Cmd+K. Search all guides, the changelog and the builder by topic or function name. Use the arrow keys and Enter to open a section, or Esc to close the search. Use **Documentation** to switch chapters and **On this page** to jump to a heading. On smaller screens, open either list above the chapter.
 
 Each Python and shell example has a **Copy code** button. It copies just the code and preserves indentation. If the browser denies clipboard access, the selected code can still be copied manually.
 
@@ -36,8 +36,8 @@ Each Python and shell example has a **Copy code** button. It copies just the cod
 
 1. Start from the notebook example or select **Blank equation**.
 2. Enter the right-hand side with explicit multiplication and Python-style powers. Use **+ Predictor** or **+ Coefficient** to accept a suggested name or enter a custom identifier. Click a name in the table to rename all uses without losing its settings.
-3. Under **Variables**, set error bars for the response and predictors. Changing a variable’s role moves it between the measurements and coefficients. Set predictor limits and coefficient bounds under **Limits, Gaps & Physical Domain**. In **Fit options**, check the CSV header preview and set the path relative to the directory where you will run Python.
-4. **Copy raw** copies the right-hand side without quotes. **Copy LaTeX** copies the mean equation with the response and equals sign, without math delimiters. **Copy code** copies a Python script.
+3. Under **Variables and data**, set error bars for the response and predictors. Changing a variable’s role moves it between the measurements and coefficients. Set predictor limits and coefficient bounds under **Physical limits and bounds**. In **Variables and data**, check the CSV header and set the path relative to the directory where you will run Python.
+4. **Copy raw** copies the right-hand side without quotes. **Copy LaTeX** copies the mean equation with the response and equals sign, without math delimiters. **Copy code** copies the Python script. On small screens, select **Python code** to see the script and **Edit fit** to return to the controls.
 
 The generated `af.fit()` call omits settings that match AstraFit’s defaults. It keeps explicit coefficient names and `strict_names=True`. The notebook example includes `integration="quadrature"` because AstraFit normally uses the tangent method. If you specify gaps or a domain rule, AstraFit selects quadrature automatically.
 
@@ -55,7 +55,7 @@ For a MAP fit select **Joint posterior** under **Uncertainty intervals**. The de
 
 ### Choose error sources
 
-Under **Variables**, choose the **Error bars** for each measurement. Each variable with error bars gets a row under **Error sources**.
+Under **Variables and data**, choose the **Error bars** for each measurement. Each variable with error bars gets a row under **Error sources**.
 
 | Source | Example for a variable named `mass` |
 |---|---|
@@ -69,7 +69,7 @@ Enter widths in the same units as the measurement. Blank column names keep the d
 
 Suppose the same calibration affects the measured mass and luminosity of each star. Use the error correlation from that calibration. The correlation of mass and luminosity across the catalogue measures a different relationship.
 
-1. Under **Variables**, set the error bars for both measurements to **Symmetric**. Supply positive standard deviations through CSV columns or constants.
+1. Under **Variables and data**, set the error bars for both measurements to **Symmetric**. Supply positive standard deviations through CSV columns or constants.
 2. Under **Correlated measurement errors**, choose **+ Add pair** and select two predictors or a predictor and the response.
 3. Choose **Correlation (ρ)** or **Covariance**. Enter a **Constant** for the whole sample or choose **CSV column** for a value per object. For example, a column named `rho_xy` gives `correlations={("x", "y"): "rho_xy"}` in the Python script. Covariance has units of the product of the two variables and equals ρ times the two standard deviations.
 
@@ -77,7 +77,7 @@ AstraFit uses the supplied values in the fit and predictive intervals. Omitted p
 
 ### Restrict the predictor domain
 
-In **Limits, Gaps & Physical Domain**, check the box beside each rule you want to apply. Unchecking a rule keeps its entries visible and removes it from the script. Presets with limits already have **Limits** checked.
+In **Physical limits and bounds**, check the box beside each rule you want to apply. Unchecking a rule keeps its entries visible and removes it from the script. Presets with limits already have **Limits** checked.
 
 To reproduce the three rules in the animation, start with the notebook equation and use data that follow these physical assumptions.
 
@@ -146,7 +146,7 @@ python website/build_docs.py
 python website/check_docs.py
 ```
 
-Edit the builder markup in `website/builder.html`. Edit behavior, expression formatting, search and styles in `website/static/`. The build writes `website/dist/` using the [user guide](../GUIDE.md), all `docs/*.md` pages, the benchmark guide and the changelog when present. It regenerates the search index, rewrites local links and includes examples, citation metadata, the license, and linked benchmark and test files. The builder uses native MathML and the pages can be opened directly from disk.
+Update chapter titles and reading order in [reading.py](reading.py). Edit the homepage in `website/home.html` and Fit Builder in `website/builder.html`. The site root opens the homepage. Published links to the explicit `/AstraFit/index.html` still open Fit Builder on the web. Link to `index.html#top` to reach the homepage both online and offline. Edit behavior, expression formatting, search and styles in `website/static/`. The build writes `website/dist/` using the [user guide](../GUIDE.md), all `docs/*.md` pages, the benchmark guide and the changelog when present. It regenerates the search index, rewrites local links and includes examples, citation metadata, the license, and linked benchmark and test files. The builder uses native MathML and the pages can be opened directly from disk.
 
 Edit the chapter order, topic text and links in [learn.html](learn.html). Keep topic IDs stable for bookmarks. Each topic names its experiment with `data-lab`, its walkthrough step with `data-trace` and its automatic decision with `data-rule`. Assign each guide setting to just one topic through `data-fields`. The build groups the technical paragraphs under **AstraFit implementation** and indexes each topic for search.
 
