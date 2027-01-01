@@ -117,7 +117,7 @@ def description(source, images):
 
     # PyPI prefixes fragment links but leaves manually supplied IDs alone.
     replace('<a id="top" name="top"></a>', '<a id="user-content-top"></a>')
-    for label in ('Documentation website', 'Quick start', 'AI agent skill'):
+    for label in ('Documentation website', 'Quick start', 'For agents'):
         replace(f'>{label}<', '>' + label.replace(' ', '&nbsp;') + '<')
     md, n = re.subn(r'<picture>\s*<source [^>]*>\s*(<img [^>]+>)\s*</picture>', r'\1', md)
     if n != 1:

@@ -9,17 +9,17 @@
 
 <p align="center">
   <a href="https://zehaojin.github.io/AstraFit/"><strong>Documentation&nbsp;website</strong></a> ·
-  <a href="#quick-start">Quick&nbsp;start</a> ·
+  <a href="https://zehaojin.github.io/AstraFit/guide.html#your-first-fit">Quick&nbsp;start</a> ·
   <a href="https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/examples/getting_started.ipynb">Notebook</a> ·
   <a href="https://zehaojin.github.io/AstraFit/method.html">Method</a> ·
   <a href="https://zehaojin.github.io/AstraFit/api.html">API</a> ·
-  <a href="#ai-agent-skill">AI&nbsp;agent&nbsp;skill</a> ·
-  <a href="#citation">Cite</a>
+  <a href="https://zehaojin.github.io/AstraFit/for-agents/">For&nbsp;agents</a> ·
+  <a href="https://zehaojin.github.io/AstraFit/guide.html#citation">Cite</a>
 </p>
 
 <p align="center">
   <a href="https://zehaojin.github.io/AstraFit/changelog.html"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/version.svg" alt="AstraFit version 1.4.2"></a>
-  <a href="#install"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/python.svg" alt="Python 3.10 or newer"></a>
+  <a href="https://zehaojin.github.io/AstraFit/guide.html#install"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/python.svg" alt="Python 3.10 or newer"></a>
   <a href="https://zehaojin.github.io/AstraFit/api.html#cpu-and-nvidia-cuda"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/device.svg" alt="PyTorch on CPU or CUDA"></a>
   <a href="https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/LICENSE"><img src="https://raw.githubusercontent.com/ZehaoJin/AstraFit/pypi-1.4.2/docs/assets/readme/license.svg" alt="MIT license"></a>
 </p>
@@ -180,7 +180,7 @@ print(ranking[["id", "cv_rmse", "cv_nll"]].round(3))
 
 The empty dictionaries show that no fits or folds failed and no models were omitted. The exponential has lower held-out root mean squared error (`cv_rmse`) and mean negative log likelihood (`cv_nll`).
 
-Use [`af.EquationLibrary.from_pysr()`](https://github.com/ZehaoJin/AstraFit/blob/pypi-1.4.2/examples/search.py) to refit candidates from [PySR](https://github.com/astroautomata/PySR).
+Use [`af.EquationLibrary.from_pysr()`](https://zehaojin.github.io/AstraFit/guide.html#import-equations-from-pysr) to refit candidates from [PySR](https://github.com/astroautomata/PySR).
 
 ## AI agent skill
 

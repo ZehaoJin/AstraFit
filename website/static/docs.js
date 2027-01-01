@@ -66,7 +66,7 @@ function setupDocs(sections) {
     return new URL(path, root);
   }
   if (publicSite) {
-    for (const a of document.querySelectorAll('a[href$="index.html#top"], a[href="for-agents/index.html"]')) {
+    for (const a of document.querySelectorAll('a[href$="index.html#top"], a[href$="for-agents/index.html"]')) {
       a.href = destination(a.getAttribute("href").replace(/^\.\.\//, ""));
     }
   }
@@ -81,7 +81,7 @@ function setupDocs(sections) {
   menu.addEventListener("click", () => {
     const open = menu.getAttribute("aria-expanded") === "true";
     menu.setAttribute("aria-expanded", String(!open));
-    if (!open) one(".tabs a").focus({preventScroll: true});
+    if (!open) one("#sections a").focus({preventScroll: true});
   });
   document.addEventListener("click", event => {
     if (!menu.contains(event.target)) closeMenu();

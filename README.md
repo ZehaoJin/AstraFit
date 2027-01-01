@@ -12,18 +12,18 @@
 
 <p align="center">
   <a href="https://zehaojin.github.io/AstraFit/"><strong>Documentation website</strong></a> ·
-  <a href="#quick-start">Quick start</a> ·
+  <a href="https://zehaojin.github.io/AstraFit/guide.html#your-first-fit">Quick start</a> ·
   <a href="examples/getting_started.ipynb">Notebook</a> ·
-  <a href="docs/method.md">Method</a> ·
-  <a href="docs/api.md">API</a> ·
-  <a href="#ai-agent-skill">AI agent skill</a> ·
-  <a href="#citation">Cite</a>
+  <a href="https://zehaojin.github.io/AstraFit/method.html">Method</a> ·
+  <a href="https://zehaojin.github.io/AstraFit/api.html">API</a> ·
+  <a href="https://zehaojin.github.io/AstraFit/for-agents/">For agents</a> ·
+  <a href="https://zehaojin.github.io/AstraFit/guide.html#citation">Cite</a>
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="docs/assets/readme/version.svg" alt="AstraFit version 1.4.2"></a>
-  <a href="#install"><img src="docs/assets/readme/python.svg" alt="Python 3.10 or newer"></a>
-  <a href="docs/api.md#cpu-and-nvidia-cuda"><img src="docs/assets/readme/device.svg" alt="PyTorch on CPU or CUDA"></a>
+  <a href="https://zehaojin.github.io/AstraFit/changelog.html"><img src="docs/assets/readme/version.svg" alt="AstraFit version 1.4.2"></a>
+  <a href="https://zehaojin.github.io/AstraFit/guide.html#install"><img src="docs/assets/readme/python.svg" alt="Python 3.10 or newer"></a>
+  <a href="https://zehaojin.github.io/AstraFit/api.html#cpu-and-nvidia-cuda"><img src="docs/assets/readme/device.svg" alt="PyTorch on CPU or CUDA"></a>
   <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT license"></a>
 </p>
 
@@ -42,7 +42,7 @@ Use Python 3.10 or newer.
 pip install astrafit
 ```
 
-See the [installation guide](GUIDE.md#install) for GPU setup and installation from source.
+See the [installation guide](https://zehaojin.github.io/AstraFit/guide.html#install) for GPU setup and installation from source.
 
 ## Why AstraFit?
 
@@ -51,7 +51,7 @@ See the [installation guide](GUIDE.md#install) for GPU setup and installation fr
 - Estimate **coefficients and intrinsic scatter** with their standard errors.
 - Set **physical limits** on true predictor values and bounds or priors on coefficients.
 - **Compare models** using cross-validation, AIC or BIC.
-- Run on a **CPU** or use an **NVIDIA GPU** with [CUDA-enabled PyTorch](docs/api.md#cpu-and-nvidia-cuda).
+- Run on a **CPU** or use an **NVIDIA GPU** with [CUDA-enabled PyTorch](https://zehaojin.github.io/AstraFit/api.html#cpu-and-nvidia-cuda).
 
 ## Quick start
 
@@ -183,7 +183,7 @@ print(ranking[["id", "cv_rmse", "cv_nll"]].round(3))
 
 The empty dictionaries show that no fits or folds failed and no models were omitted. The exponential has lower held-out root mean squared error (`cv_rmse`) and mean negative log likelihood (`cv_nll`).
 
-Use [`af.EquationLibrary.from_pysr()`](examples/search.py) to refit candidates from [PySR](https://github.com/astroautomata/PySR).
+Use [`af.EquationLibrary.from_pysr()`](https://zehaojin.github.io/AstraFit/guide.html#import-equations-from-pysr) to refit candidates from [PySR](https://github.com/astroautomata/PySR).
 
 ## AI agent skill
 
@@ -195,7 +195,7 @@ npx skills add ZehaoJin/AstraFit --skill astrafit
 
 ## Scientific validation
 
-The full scientific benchmark is under development. The [benchmark guide](benchmarks/README.md) describes the available simulations, reference calculations and results for AstraFit 1.4.2.
+The full scientific benchmark is under development. The [benchmark guide](https://zehaojin.github.io/AstraFit/benchmarks.html) describes the available simulations, reference calculations and results for AstraFit 1.4.2.
 
 ## Citation
 
@@ -224,4 +224,4 @@ Thank you to the people who have contributed to AstraFit.
 
 We welcome new examples, documentation improvements and reproducible reports. For a fitting question, share a small synthetic dataset, your equation and the relevant diagnostics. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
 
-[MIT license](LICENSE) · [Release notes](CHANGELOG.md) · [Back to top](#top)
+[MIT license](LICENSE) · [Release notes](https://zehaojin.github.io/AstraFit/changelog.html) · [Back to top](#top)

@@ -58,6 +58,15 @@ def check_target(page, link, *, current_doc=None):
         assert target is not None and target.find(id=unquote(url.fragment)) is not None, (page, link)
 
 
+def check_site_links(text):
+    """Resolve public documentation links in Markdown and HTML against this build."""
+    for path in re.findall(re.escape(SITE) + r"""[^\s"<>)']*""", text):
+        target = path.removeprefix(SITE)
+        if not target or target.endswith("/"):
+            target += "index.html"
+        check_target("", target)
+
+
 def check_notebook(page):
     """Render Markdown for link checks, without executing or inspecting cell outputs."""
     notebook = json.loads((dist / page).read_text(encoding="utf8"))
@@ -105,11 +114,7 @@ for asset in [dist / "llms.txt", agent_files / "SKILL.md", agent_files / "api.md
               agent_files / "llms-full.txt", agent_files / "capabilities.json"]:
     data = asset.read_text(encoding="utf8")
     assert data.strip() and "file:///" not in data
-    for path in re.findall(re.escape(SITE) + r"""[^\s"<>)']*""", data):
-        target = path.removeprefix(SITE)
-        if not target or target.endswith("/"):
-            target += "index.html"
-        check_target("", target)
+    check_site_links(data)
 assert home.select_one("body.home#top #examples")
 assert home.select_one('head script[defer][src="home.js"]')
 assert "{{measurement}}" not in str(home) and "{{version}}" not in str(home)
@@ -155,12 +160,14 @@ for page, doc in pages.items():
     assert css[0] == "style.css" and css[-len(ending):] == ending, page
     assert bool(doc.select_one("head script#legacy-builder")) == (page == "index.html"), page
     assert doc.select_one("nav a.brand")["href"] == prefix + "index.html#top"
-    assert doc.select_one("nav a.build")["href"] == prefix + "builder.html"
+    assert doc.select_one("nav .tabs a.build")["href"] == prefix + "builder.html"
+    assert doc.select_one('nav #sections a[href="' + prefix + agent_page + '"]').get_text(strip=True) == "For agents"
     assert not doc.select('a[href="index.html"]'), f"Use an explicit homepage anchor on {page}"
     assert doc.select_one("nav .search-open") and doc.select_one("#search-dialog")
     tabs = [a["href"].removeprefix(prefix) for a in doc.select("nav .tabs a")]
-    assert {"index.html#top", "guide.html", "flow.html", "method.html", "api.html"} <= set(tabs)
-    active = [a["href"] for a in doc.select('nav a[aria-current="page"]')]
+    assert tabs == ["index.html#top", "guide.html", "flow.html", "method.html", "api.html",
+                    agent_page, "builder.html"], page
+    active = [a["href"].removeprefix(prefix) for a in doc.select('nav a[aria-current="page"]')]
     current = "flow.html" if page in inside else "index.html#top" if page == "index.html" else page
     if doc.select_one("main.docs:not(.agent-guide)"):
         chapter = doc.select_one('.book a[aria-current="page"]')
@@ -170,7 +177,7 @@ for page, doc in pages.items():
         }, page
         if page not in ("api.html", "method.html"):
             current = "guide.html"
-    assert active == ([current] if current in tabs or page == "builder.html" else []), (page, active)
+    assert active == [current], (page, active)
     if page in inside:
         assert doc.select_one('.guide-back[href="flow.html"]')
         assert {a["href"].split("#")[0] for a in doc.select(".inside-menu a")} == inside
@@ -181,6 +188,8 @@ for page, doc in pages.items():
         check_target(page, tag.get("href") or tag.get("src"))
 
 readme_md = (lib / "README.md").read_text(encoding="utf8")
+check_site_links(readme_md)
+check_site_links((lib / "packaging/PYPI.md").read_text(encoding="utf8"))
 # GitHub renders a standalone attachment URL as a player. A file link opens the MP4 blob.
 header = readme_md.partition("\n## ")[0]
 clips = re.findall(r"\n\n(https://github\.com/user-attachments/assets/[0-9a-f-]{36})(?=\n\n)", header)
